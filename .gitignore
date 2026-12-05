@@ -1,0 +1,15 @@
+# keep source only: no binaries, patches, market data, logs, venvs, keys
+.venv/
+__pycache__/
+data/
+*.log
+*.jsonl
+*.png
+*.zst
+harb/harb-linux
+harb/harb-mac
+harb/harb.new*
+hlat/hlat-linux
+hlat/hlat-mac
+*.key
+*.env

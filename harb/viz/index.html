@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>harb · HBAR/USDC pool</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+ body{margin:0;font:13px -apple-system,system-ui,sans-serif;background:#111418;color:#d6dbe1}
+ header{display:flex;gap:18px;align-items:center;padding:8px 14px;border-bottom:1px solid #262b33;flex-wrap:wrap}
+ header b{font-size:14px} .stat{color:#9aa4b1} .stat span{color:#e8ecf1;font-variant-numeric:tabular-nums}
+ select,button{background:#1c2128;color:#d6dbe1;border:1px solid #333a44;border-radius:4px;padding:2px 6px}
+ #chart{height:62vh} .leg{display:flex;gap:12px;flex-wrap:wrap} .leg label{cursor:pointer;user-select:none}
+ .sw{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
+ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} #tw{max-height:28vh;overflow:auto;border-top:1px solid #262b33}
+ th,td{padding:3px 8px;text-align:right;border-bottom:1px solid #1d2229;white-space:nowrap} th{position:sticky;top:0;background:#161a20;color:#9aa4b1;font-weight:500}
+ td.l,th.l{text-align:left} .buy{color:#3fb950} .sell{color:#f85149} .rev{color:#6e7681} a{color:#58a6ff;text-decoration:none}
+ tr:hover td{background:#1a1f26;cursor:pointer}
+</style></head><body>
+<header>
+ <b>harb · SaucerSwap V2 USDC/WHBAR 0.15%</b>
+ <select id="hours"><option value="0.5">30 min</option><option value="2" selected>2 h</option><option value="6">6 h</option><option value="12">12 h</option></select>
+ <span class="stat">pool <span id="sPool">–</span></span>
+ <span class="stat">fair <span id="sFair">–</span></span>
+ <span class="stat">pool vs fair <span id="sDev">–</span></span>
+ <span class="stat">inv <span id="sInv">–</span></span>
+ <span class="stat">run pnl <span id="sPnl">–</span></span>
+ <span class="stat">updated <span id="sUpd">–</span></span>
+ <div class="leg" id="leg"></div>
+</header>
+<div id="chart"></div>
+<div id="tw"><table><thead><tr><th class="l">time (CT)</th><th class="l">side</th><th>HBAR</th><th>USDC</th><th>fill px</th><th>fair</th><th>edge bp</th><th>gas HBAR</th><th class="l">status</th><th class="l">tx</th></tr></thead><tbody id="tb"></tbody></table></div>
+<script>
+const CT = -6*3600;                       // chart times are shifted to US Central (UTC-6)
+const tz = t => Math.floor(t) + CT;
+const chart = LightweightCharts.createChart(document.getElementById('chart'), {
+  layout:{background:{color:'#111418'},textColor:'#9aa4b1'}, grid:{vertLines:{color:'#1a1f26'},horzLines:{color:'#1a1f26'}},
+  timeScale:{timeVisible:true,secondsVisible:true,borderColor:'#262b33'}, rightPriceScale:{borderColor:'#262b33'},
+  crosshair:{mode:0}, localization:{priceFormatter:p=>p.toFixed(5)}});
+const S = {}, defs = [
+  ['ask','pool ask (buy after fee)', {color:'#3b6ea5',lineWidth:1,lineType:1}],
+  ['bid','pool bid (sell after fee)',{color:'#3b6ea5',lineWidth:1,lineType:1}],
+  ['pool','pool price',              {color:'#58a6ff',lineWidth:2,lineType:1}],
+  ['bn','Binance mid × USDT',        {color:'#8b949e',lineWidth:1}],
+  ['bnb','Binance bid',              {color:'#5a626b',lineWidth:1,lineType:1}],
+  ['bna','Binance ask',              {color:'#5a626b',lineWidth:1,lineType:1}],
+  ['fair','bot fair (last Binance trade × USDT × premium)',                {color:'#e3b341',lineWidth:2}],
+  ['tsell','sell trigger',           {color:'#e3b341',lineWidth:1,lineStyle:2}],
+  ['tbuy','buy trigger',             {color:'#e3b341',lineWidth:1,lineStyle:2}],
+  ['buys','our buys',                {color:'#3fb950',lineVisible:false,pointMarkersVisible:true,pointMarkersRadius:5}],
+  ['sells','our sells',              {color:'#f85149',lineVisible:false,pointMarkersVisible:true,pointMarkersRadius:5}]];
+const leg = document.getElementById('leg');
+for (const [k,name,o] of defs) {
+  S[k] = chart.addLineSeries({...o, priceLineVisible:false, lastValueVisible:k=='pool'||k=='fair', crosshairMarkerVisible:false, title:''});
+  const off = k=='ask'||k=='bid'||k=='bn'||k=='bnb'||k=='bna';
+  const l = document.createElement('label');
+  l.innerHTML = `<input type="checkbox" ${off?'':'checked'}> <span class="sw" style="background:${o.color}"></span>${name}`;
+  l.querySelector('input').onchange = e => S[k].applyOptions({visible:e.target.checked});
+  if (off) S[k].applyOptions({visible:false});
+  leg.appendChild(l);
+}
+let F = 0.0015, M = 6e-4, since = 0, hours = 2, trades = [], busy = false;
+const dedup = a => { const o=[]; for (const p of a){ const t=tz(p[0]); if(o.length&&o[o.length-1].time>=t) o[o.length-1].value=p[1]; else o.push({time:t,value:p[1]}); } return o; };
+const lastT = {};
+function push(k, pts, reset){ if(reset){ S[k].setData(pts); lastT[k] = pts.length? pts[pts.length-1].time : 0; return; }
+  for (const p of pts) if (p.time >= (lastT[k]||0)) { S[k].update(p); lastT[k] = p.time; } }
+function render(trs){
+  const fmt = t => new Date((t+CT)*1000).toISOString().slice(11,19);
+  const hs = id => { const [a,b]=id.split('@'); const [s,n]=b.split('.'); return `https://hashscan.io/mainnet/transaction/${a}-${s}-${n}`; };
+  document.getElementById('tb').innerHTML = trs.slice().reverse().map(x => {
+    const side = x.dir>0?'buy':'sell', edge = x.ok? (x.dir>0? (x.fair-x.px)/x.fair : (x.px-x.fair)/x.fair)*1e4 : null;
+    return `<tr data-t="${x.t}" class="${x.ok?'':'rev'}"><td class="l">${new Date((x.t+CT)*1000).toISOString().slice(5,10)} ${fmt(x.t)}</td>
+      <td class="l ${x.ok?side:''}">${side.toUpperCase()}</td><td>${x.ok?x.hbar.toFixed(1):''}</td><td>${x.ok?x.usdc.toFixed(2):''}</td>
+      <td>${x.ok?x.px.toFixed(6):''}</td><td>${x.fair.toFixed(6)}</td><td>${edge==null?'':edge.toFixed(1)}</td><td>${x.gas_hbar.toFixed(3)}</td>
+      <td class="l">${x.ok?'filled':x.status.replace('CONTRACT_REVERT_EXECUTED','reverted (price moved)')}</td><td class="l"><a href="${hs(x.txid)}" target="_blank">hashscan</a></td></tr>`;}).join('');
+  for (const tr of document.querySelectorAll('#tb tr')) tr.onclick = e => { if(e.target.tagName=='A') return;
+    const t = tz(+tr.dataset.t); chart.timeScale().setVisibleRange({from:t-300,to:t+300}); };
+}
+async function tick(){
+  if (busy) return; busy = true;
+  try {
+    const r = await (await fetch(`/data?hours=${hours}&since=${since}`)).json();
+    const reset = since == 0; F = r.F; M = r.m_bp/1e4;
+    const P = dedup(r.pool), FV = dedup(r.fair);
+    push('pool', P, reset); push('ask', P.map(p=>({time:p.time,value:p.value/(1-F)})), reset);
+    push('bid', P.map(p=>({time:p.time,value:p.value*(1-F)})), reset);
+    push('bn', dedup(r.binance), reset); push('bnb', dedup(r.bn_bid), reset); push('bna', dedup(r.bn_ask), reset); push('fair', FV, reset);
+    push('tsell', FV.map(p=>({time:p.time,value:p.value*(1+M)/(1-F)})), reset);
+    push('tbuy', FV.map(p=>({time:p.time,value:p.value*(1-M)*(1-F)})), reset);
+    if (reset) trades = r.trades; else { const seen = new Set(trades.map(x=>x.txid)); trades = trades.concat(r.trades.filter(x=>!seen.has(x.txid))).sort((a,b)=>a.t-b.t); }
+    const ok = trades.filter(x=>x.ok);
+    S.buys.setData(dedup(ok.filter(x=>x.dir>0).map(x=>[x.t,x.px])));
+    S.sells.setData(dedup(ok.filter(x=>x.dir<0).map(x=>[x.t,x.px])));
+    for (const [k,d] of [['buys',1],['sells',-1]]) { const m = new Map();
+      for (const x of ok.filter(x=>x.dir==d)) { const t = tz(x.t); m.set(t, (m.get(t)||0) + Math.abs(x.hbar)); }
+      S[k].setMarkers([...m].map(([t,h])=>({time:t,position:d>0?'belowBar':'aboveBar',color:d>0?'#3fb950':'#f85149',
+        shape:d>0?'arrowUp':'arrowDown',text:(d>0?'B ':'S ')+(h/1000).toFixed(1)+'k'}))); }
+    render(trades);
+    const lp = r.pool.length? r.pool[r.pool.length-1][1] : (S._lp||0); if (r.pool.length) S._lp = lp;
+    const lf = r.fair.length? r.fair[r.fair.length-1][1] : S._lf; if (r.fair.length) S._lf = lf;
+    if (lp && lf) { document.getElementById('sPool').textContent = lp.toFixed(5); document.getElementById('sFair').textContent = lf.toFixed(5);
+      document.getElementById('sDev').textContent = ((lp/lf-1)*1e4).toFixed(1)+' bp'; }
+    if (r.hb.length){ const h = r.hb[r.hb.length-1]; document.getElementById('sInv').textContent = (h[3]>=0?'+':'')+h[3].toFixed(0)+' HBAR';
+      document.getElementById('sPnl').textContent = (h[4]>=0?'+$':'-$')+Math.abs(h[4]).toFixed(2); }
+    document.getElementById('sUpd').textContent = new Date((r.now+CT)*1000).toISOString().slice(11,19)+' CT';
+    since = r.now - 120;   // overlap: the mirror shows swaps a few seconds late; dedup handles repeats
+    if (reset) chart.timeScale().fitContent();
+  } catch(e){ console.error(e); document.getElementById('sUpd').textContent = 'error: '+e; }
+  busy = false;
+}
+document.getElementById('hours').onchange = e => { hours = +e.target.value; since = 0; tick(); };
+tick(); setInterval(tick, 3000);
+</script></body></html>
