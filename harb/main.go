@@ -114,6 +114,20 @@ func getJSON(url string, v any) error {
 }
 
 // ---------- Binance mid proxy ----------
+// binTrade decodes a Binance trade (ws @trade) or aggTrade (REST).  encoding/json matches keys case-insensitively, so every
+// key Binance sends that differs from a field only by case needs its own field: without BestMatch the always-true "M" was
+// folded onto M ("m", buyer is maker) and every trade parsed as an aggressive sell (mid = last trade price, fixed 12-05);
+// without ID the trade id "t" lands on T until "T" overwrites it (order-dependent).
+type binTrade struct {
+	P         string `json:"p"`
+	T         int64  `json:"T"` // trade time ms
+	M         bool   `json:"m"` // buyer is maker -> aggressive SELL
+	BestMatch bool   `json:"M"`
+	ID        int64  `json:"t"`
+	E         string `json:"e"`
+	EvT       int64  `json:"E"`
+}
+
 type midPt struct {
 	T   float64 // exchange time s
 	Mid float64 // USD
@@ -186,11 +200,7 @@ func (f *feed) bootstrap(secs float64) int {
 	from := end - int64(secs*1000)
 	n := 0
 	for from < end {
-		var d []struct {
-			P string `json:"p"`
-			T int64  `json:"T"`
-			M bool   `json:"m"`
-		}
+		var d []binTrade
 		u := fmt.Sprintf("https://api.binance.com/api/v3/aggTrades?symbol=HBARUSDT&startTime=%d&endTime=%d&limit=1000", from, min64(from+3600000, end))
 		if err := getJSON(u, &d); err != nil {
 			fmt.Println("binance bootstrap err", err)
@@ -233,11 +243,7 @@ func (f *feed) ws(onMid func(midPt, float64)) {
 				break
 			}
 			recv := float64(time.Now().UnixNano()) / 1e9
-			var tr struct {
-				P string `json:"p"`
-				T int64  `json:"T"`
-				M bool   `json:"m"`
-			}
+			var tr binTrade
 			if json.Unmarshal(msg, &tr) != nil || tr.P == "" {
 				continue
 			}
