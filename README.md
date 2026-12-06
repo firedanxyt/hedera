@@ -8,7 +8,7 @@ Built by Michael Hu and Danny for ETHGlobal Agentic Markets.
 - Decision replay (every trade from a Dec 5 run, with the numbers harb decided on): https://claude.ai/artifact/3cKptSqD14zjr89zh1JCe4 (also in [`harb/replay/`](harb/replay))
 - Trading account: [0.0.10976181 on HashScan](https://hashscan.io/mainnet/account/0.0.10976181)
 - Pool: [0.0.3964804](https://hashscan.io/mainnet/contract/0.0.3964804), router: [0.0.3949434](https://hashscan.io/mainnet/contract/0.0.3949434)
-- Supervisor's decision log and ledger (HCS topic): TODO
+- Supervisor's decision log and ledger (HCS topic): [0.0.10979343](https://hashscan.io/mainnet/topic/0.0.10979343)
 
 ## Results
 
