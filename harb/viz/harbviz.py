@@ -12,6 +12,9 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 M = "https://mainnet-public.mirrornode.hedera.com"; POOL = "0.0.3964804"
 T3 = "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67"  # Uniswap-V3 Swap
 F = 0.0015; MAXH = 12.0
+FIX_T = 1796511550  # 2026-12-05 22:59:10Z: harb.new8 (Binance side fix) went live; before it the bot's mid was the last trade price
+ACCT, USDC_ID, WH_ID = "0.0.10976181", "0.0.456858", "0.0.1456986"
+START_USD, HOLD_HBAR, HOLD_USDC = 1138.71, 12845.32, 559.64  # 12-05 02:34 CT start: value at 0.04508, and the coins held then
 RUNS = os.path.expanduser("~/harb/runs"); HERE = os.path.dirname(os.path.abspath(__file__))
 lock = threading.Lock()
 
@@ -78,7 +81,7 @@ class Binance:  # aggTrades -> the bot's mid: avg(last aggressive buy, last aggr
             if len(d) < 1000: return n
 
 class Bot:  # incremental reader of every live run's harb.jsonl
-    def __init__(s): s.off, s.live, s.hb, s.trades, s.dec = {}, {}, [], [], []
+    def __init__(s): s.off, s.live, s.hb, s.trades, s.dec, s.dev = {}, {}, [], [], [], {}
 
     def update(s):
         for f in sorted(glob.glob(RUNS + "/*/harb.jsonl")):
@@ -97,16 +100,24 @@ class Bot:  # incremental reader of every live run's harb.jsonl
                     if k == "heartbeat":
                         s.hb.append((d["t_ns"] / 1e9, d["prem_bp"], d["usdt"], d["inv"], d["pnl_vs_start_at_fair"], d["pool"], d["fair"], f))
                     elif k == "decision" and d.get("action") == "take":
-                        s.dec.append((d["t_ex"], d["fair"], d["prem_bp"], d["R"]))
+                        s.dec.append((d["t_ex"], d["fair"], d["prem_bp"], d["R"])); s.dev[(d["t_ex"], d["dir"])] = d["dev_bp"]
                     elif k == "sent":
                         du, dh = d["d_usdc_raw"] / 1e6, d["d_whbar_raw"] / 1e8
-                        s.trades.append({"t": d["cons_ns"] / 1e9, "ok": d["status"] == "SUCCESS", "dir": d["dir"], "usdc": du, "hbar": dh,
+                        s.trades.append({"t": d["cons_ns"] / 1e9, "t_dec": d["t_ex"], "dev_bp": s.dev.get((d["t_ex"], d["dir"])),
+                                         "ok": d["status"] == "SUCCESS", "dir": d["dir"], "usdc": du, "hbar": dh,
                                          "px": abs(du / dh) if dh else None, "fair": d["fair"], "limit": d["Pt"], "gas_hbar": d["fee_hbar"],
                                          "status": d["status"], "txid": d["txid"], "run": os.path.basename(os.path.dirname(f))})
         s.hb.sort(); s.dec.sort(); s.trades.sort(key=lambda x: x["t"])
 
 
-pool, bn, bot = Pool(), Binance(), Bot(); last_upd = [0.0]; t_boot = [None]
+pool, bn, bot = Pool(), Binance(), Bot(); last_upd = [0.0]; t_boot = [None]; acct = {"t": 0.0}
+
+
+def balances():  # chain balances of the bot account, at most every 15 s
+    if time.time() - acct["t"] < 15: return
+    d = get(f"{M}/api/v1/accounts/{ACCT}?transactions=false")
+    tok = {t["token_id"]: t["balance"] for t in d["balance"]["tokens"]}
+    acct.update(t=time.time(), hbar=d["balance"]["balance"] / 1e8, usdc=tok.get(USDC_ID, 0) / 1e6, whbar=tok.get(WH_ID, 0) / 1e8)
 
 
 def refresh(hours):
@@ -117,6 +128,8 @@ def refresh(hours):
             pool.__init__(); bn.__init__(); pool.t_hi = t0; t_boot[0] = t0
             print(f"bootstrap {hours} h", flush=True)
         a = pool.update(t0); b = bn.update(t0); bot.update(); last_upd[0] = time.time()
+        try: balances()
+        except Exception as e: print("balances", e, flush=True)
         keep = time.time() - (MAXH + 1) * 3600  # trim memory
         for o in (pool, bn):
             i = bisect.bisect_left(o.t, keep)
@@ -139,10 +152,21 @@ def series(since, hours):
     B, FV, BB, BA = [], [], [], []
     for t, p, b, a, lp in zip(bn.t[j:], bn.p[j:], bn.bid[j:], bn.ask[j:], bn.last[j:]):
         pb, u = prem_at(t); t = round(t, 3)
-        B.append([t, p * u]); BB.append([t, b * u]); BA.append([t, a * u]); FV.append([t, lp * u * math.exp(pb / 1e4)])
+        B.append([t, p * u]); BB.append([t, b * u]); BA.append([t, a * u])
+        FV.append([t, (lp if t < FIX_T else p) * u * math.exp(pb / 1e4)])  # the fair the bot actually used
     T = [x for x in bot.trades if x["t"] > t0]
+    # inventory vs the start baseline: heartbeats set it, fills step it
+    ev = [(h[0], 0, h[3]) for h in bot.hb] + [(x["t"], 1, x["hbar"]) for x in bot.trades if x["ok"]]
+    ev.sort(); inv, I = None, []
+    for t, k, v in ev:
+        inv = v if k == 0 else (inv + v if inv is not None else None)
+        if inv is not None and t > t0: I.append([round(t, 3), round(inv, 1)])
+    A = None
+    if "hbar" in acct and FV:
+        fv = FV[-1][1]; hb = acct["hbar"] + acct["whbar"]; val = hb * fv + acct["usdc"]
+        A = {"value": val, "vs_start": val - START_USD, "vs_hold": val - (HOLD_HBAR * fv + HOLD_USDC), "hbar": hb, "usdc": acct["usdc"]}
     return {"now": time.time(), "pool": P, "binance": B, "bn_bid": BB, "bn_ask": BA, "fair": FV, "trades": T, "F": F,
-            "m_bp": 6, "hb": [h[:5] for h in bot.hb if h[0] > t0]}
+            "m_bp": 6, "cap": 10000, "inv": I, "acct": A, "hb": [h[:5] for h in bot.hb if h[0] > t0]}
 
 
 class H(BaseHTTPRequestHandler):
@@ -176,7 +200,7 @@ def selftest(hours):
     for t, fair, pb, R in bot.dec:
         if t < t0: continue
         a, b = bisect.bisect_left(bn.t, t - 1e-4), bisect.bisect_right(bn.t, t + 1e-4)  # any trade in the bot's ms
-        c = [(bn.last[k] * prem_at(t)[1] * math.exp(pb / 1e4) / fair - 1) * 1e4 for k in range(a, b)]
+        c = [((bn.last[k] if t < FIX_T else bn.p[k]) * prem_at(t)[1] * math.exp(pb / 1e4) / fair - 1) * 1e4 for k in range(a, b)]
         if c: df.append(min(c, key=abs))
     q = lambda a, p: sorted(a)[int(p * (len(a) - 1))] if a else float("nan")
     print(f"pool vs heartbeat pool ({len(dp)}): p5 {q(dp,.05):+.2f} p50 {q(dp,.5):+.2f} p95 {q(dp,.95):+.2f} bp; |d|>0.5bp: {sum(abs(x)>0.5 for x in dp)}")

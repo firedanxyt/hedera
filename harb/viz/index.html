@@ -1,109 +1,258 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>harb · HBAR/USDC pool</title>
+<html><head><meta charset="utf-8"><title>harb · HBAR pool arb</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
- body{margin:0;font:13px -apple-system,system-ui,sans-serif;background:#111418;color:#d6dbe1}
- header{display:flex;gap:18px;align-items:center;padding:8px 14px;border-bottom:1px solid #262b33;flex-wrap:wrap}
- header b{font-size:14px} .stat{color:#9aa4b1} .stat span{color:#e8ecf1;font-variant-numeric:tabular-nums}
- select,button{background:#1c2128;color:#d6dbe1;border:1px solid #333a44;border-radius:4px;padding:2px 6px}
- #chart{height:62vh} .leg{display:flex;gap:12px;flex-wrap:wrap} .leg label{cursor:pointer;user-select:none}
- .sw{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
- table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} #tw{max-height:28vh;overflow:auto;border-top:1px solid #262b33}
- th,td{padding:3px 8px;text-align:right;border-bottom:1px solid #1d2229;white-space:nowrap} th{position:sticky;top:0;background:#161a20;color:#9aa4b1;font-weight:500}
- td.l,th.l{text-align:left} .buy{color:#3fb950} .sell{color:#f85149} .rev{color:#6e7681} a{color:#58a6ff;text-decoration:none}
- tr:hover td{background:#1a1f26;cursor:pointer}
-</style></head><body>
-<header>
- <b>harb · SaucerSwap V2 USDC/WHBAR 0.15%</b>
- <select id="hours"><option value="0.5">30 min</option><option value="2" selected>2 h</option><option value="6">6 h</option><option value="12">12 h</option></select>
- <span class="stat">pool <span id="sPool">–</span></span>
- <span class="stat">fair <span id="sFair">–</span></span>
- <span class="stat">pool vs fair <span id="sDev">–</span></span>
- <span class="stat">inv <span id="sInv">–</span></span>
- <span class="stat">run pnl <span id="sPnl">–</span></span>
- <span class="stat">updated <span id="sUpd">–</span></span>
- <div class="leg" id="leg"></div>
-</header>
-<div id="chart"></div>
-<div id="tw"><table><thead><tr><th class="l">time (CT)</th><th class="l">side</th><th>HBAR</th><th>USDC</th><th>fill px</th><th>fair</th><th>edge bp</th><th>gas HBAR</th><th class="l">status</th><th class="l">tx</th></tr></thead><tbody id="tb"></tbody></table></div>
+:root{--bg:#0e1116;--panel:#141922;--line:#222a35;--muted:#8792a2;--text:#e6eaf0;--pool:#4c9aff;--fair:#f0b429;--bn:#6b7480;
+      --buy:#2fbf71;--sell:#f0545c;--inv:#a78bfa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif}
+.wrap{max-width:1500px;margin:0 auto;padding:14px 18px 24px}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.top h1{font-size:15px;font-weight:600;margin:0;letter-spacing:.2px}
+.top .sub{color:var(--muted)}
+.seg{margin-left:auto;display:flex;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:none;border:0;color:var(--muted);padding:5px 11px;font:inherit;cursor:pointer}
+.seg button.on{background:#1f2733;color:var(--text)}
+.live{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--buy);box-shadow:0 0 6px var(--buy)}
+.dot.stale{background:#d29922;box-shadow:none}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.kpi .l{color:var(--muted);font-size:11.5px;margin-bottom:4px}
+.kpi .v{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi .s{color:var(--muted);font-size:11.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pos{color:var(--buy)} .neg{color:var(--sell)}
+.bar{position:relative;height:6px;background:#1f2733;border-radius:3px;margin-top:7px}
+.bar .mid{position:absolute;left:50%;top:-2px;width:1px;height:10px;background:var(--muted)}
+.bar .fill{position:absolute;top:0;height:6px;border-radius:3px;background:var(--inv)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px 4px;margin-bottom:10px;position:relative}
+.ph{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:12px;padding:2px 4px 6px}
+.ph b{color:var(--text);font-weight:600}
+.lg{display:flex;gap:14px;margin-left:auto;flex-wrap:wrap}
+.lg span{display:flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+.lg span.off{opacity:.35}
+.sw{width:14px;height:3px;border-radius:2px} .sd{width:8px;height:8px;border-radius:50%}
+#cPrice{height:46vh;min-height:300px} #cDev{height:17vh;min-height:120px} #cInv{height:12vh;min-height:90px}
+#tip{position:absolute;pointer-events:none;background:#0b0e13ee;border:1px solid var(--line);border-radius:8px;padding:8px 10px;
+     font-size:12px;display:none;z-index:5;min-width:190px;font-variant-numeric:tabular-nums}
+#tip .r{display:flex;justify-content:space-between;gap:14px} #tip .k{color:var(--muted)} #tip hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.tw{max-height:34vh;overflow:auto}
+th,td{padding:6px 10px;text-align:right;border-bottom:1px solid #1a212b;white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel);color:var(--muted);font-weight:500;font-size:12px}
+td.l,th.l{text-align:left} tbody tr{cursor:pointer} tbody tr:hover td{background:#18202b}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11.5px;font-weight:600}
+.pill.buy{background:#2fbf7122;color:var(--buy)} .pill.sell{background:#f0545c22;color:var(--sell)}
+tr.rev td{color:#5c6672} a{color:#6cb6ff;text-decoration:none}
+.tbar{display:flex;align-items:center;gap:12px;padding:2px 4px 8px;color:var(--muted);font-size:12px}
+.tbar label{margin-left:auto;cursor:pointer}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}}
+</style></head><body><div class="wrap">
+
+<div class="top">
+  <h1>harb</h1><span class="sub">SaucerSwap V2 · USDC/HBAR 0.15% · account 0.0.10976181</span>
+  <div class="seg" id="seg"><button data-h="0.5">30m</button><button data-h="2" class="on">2h</button><button data-h="6">6h</button><button data-h="12">12h</button></div>
+  <div class="live"><span class="dot" id="dot"></span><span id="upd">connecting…</span></div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="l">Account value</div><div class="v" id="kVal">–</div><div class="s" id="kValS">–</div></div>
+  <div class="kpi"><div class="l">P&amp;L vs start (02:34 CT)</div><div class="v" id="kStart">–</div><div class="s">start value $1,138.71</div></div>
+  <div class="kpi"><div class="l">P&amp;L vs just holding</div><div class="v" id="kHold">–</div><div class="s">what trading added</div></div>
+  <div class="kpi"><div class="l">Inventory vs start</div><div class="v" id="kInv">–</div>
+    <div class="bar"><div class="mid"></div><div class="fill" id="kInvBar"></div></div></div>
+  <div class="kpi"><div class="l">Pool vs fair now</div><div class="v" id="kDev">–</div><div class="s" id="kDevS">–</div></div>
+  <div class="kpi"><div class="l">Fills in view</div><div class="v" id="kFills">–</div><div class="s" id="kFillsS">–</div></div>
+</div>
+
+<div class="card">
+  <div class="ph"><b>Price</b><span>USD per HBAR</span>
+    <div class="lg" id="lg">
+      <span data-k="pool"><i class="sw" style="background:var(--pool)"></i>Pool</span>
+      <span data-k="fair"><i class="sw" style="background:var(--fair)"></i>Fair value (Binance)</span>
+      <span data-k="bn" class="off"><i class="sw" style="background:var(--bn)"></i>Binance raw</span>
+      <span data-k="buys"><i class="sd" style="background:var(--buy)"></i>We bought</span>
+      <span data-k="sells"><i class="sd" style="background:var(--sell)"></i>We sold</span>
+    </div></div>
+  <div id="cPrice"></div><div id="tip"></div>
+</div>
+
+<div class="card">
+  <div class="ph"><b>Pool vs fair</b><span>bp · the bot sells to the pool above the top line and buys below the bottom line (15 bp fee + 6 bp margin)</span></div>
+  <div id="cDev"></div>
+</div>
+
+<div class="card">
+  <div class="ph"><b>Inventory</b><span>HBAR vs the 02:34 CT start · cap ±10,000</span></div>
+  <div id="cInv"></div>
+</div>
+
+<div class="card">
+  <div class="tbar"><b style="color:var(--text)">Trades</b><span>edge = our price vs fair when we traded · after 5 min = our price vs fair 5 minutes later (+ = good for us)</span>
+    <label><input type="checkbox" id="showRev"> show reverted</label></div>
+  <div class="tw"><table><thead><tr><th class="l">Time (CT)</th><th class="l">Side</th><th>HBAR</th><th>Price</th><th>Fair</th><th>Edge</th><th>After 5 min</th><th>Gas</th><th class="l">Tx</th></tr></thead>
+  <tbody id="tb"></tbody></table></div>
+</div>
+<div style="color:#5c6672;font-size:11px;text-align:right">charts: <a href="https://www.tradingview.com/" target="_blank" style="color:#5c6672">TradingView Lightweight Charts</a></div>
+</div>
 <script>
-const CT = -6*3600;                       // chart times are shifted to US Central (UTC-6)
-const tz = t => Math.floor(t) + CT;
-const chart = LightweightCharts.createChart(document.getElementById('chart'), {
-  layout:{background:{color:'#111418'},textColor:'#9aa4b1'}, grid:{vertLines:{color:'#1a1f26'},horzLines:{color:'#1a1f26'}},
-  timeScale:{timeVisible:true,secondsVisible:true,borderColor:'#262b33'}, rightPriceScale:{borderColor:'#262b33'},
-  crosshair:{mode:0}, localization:{priceFormatter:p=>p.toFixed(5)}});
-const S = {}, defs = [
-  ['ask','pool ask (buy after fee)', {color:'#3b6ea5',lineWidth:1,lineType:1}],
-  ['bid','pool bid (sell after fee)',{color:'#3b6ea5',lineWidth:1,lineType:1}],
-  ['pool','pool price',              {color:'#58a6ff',lineWidth:2,lineType:1}],
-  ['bn','Binance mid × USDT',        {color:'#8b949e',lineWidth:1}],
-  ['bnb','Binance bid',              {color:'#5a626b',lineWidth:1,lineType:1}],
-  ['bna','Binance ask',              {color:'#5a626b',lineWidth:1,lineType:1}],
-  ['fair','bot fair (last Binance trade × USDT × premium)',                {color:'#e3b341',lineWidth:2}],
-  ['tsell','sell trigger',           {color:'#e3b341',lineWidth:1,lineStyle:2}],
-  ['tbuy','buy trigger',             {color:'#e3b341',lineWidth:1,lineStyle:2}],
-  ['buys','our buys',                {color:'#3fb950',lineVisible:false,pointMarkersVisible:true,pointMarkersRadius:5}],
-  ['sells','our sells',              {color:'#f85149',lineVisible:false,pointMarkersVisible:true,pointMarkersRadius:5}]];
-const leg = document.getElementById('leg');
-for (const [k,name,o] of defs) {
-  S[k] = chart.addLineSeries({...o, priceLineVisible:false, lastValueVisible:k=='pool'||k=='fair', crosshairMarkerVisible:false, title:''});
-  const off = k=='ask'||k=='bid'||k=='bn'||k=='bnb'||k=='bna';
-  const l = document.createElement('label');
-  l.innerHTML = `<input type="checkbox" ${off?'':'checked'}> <span class="sw" style="background:${o.color}"></span>${name}`;
-  l.querySelector('input').onchange = e => S[k].applyOptions({visible:e.target.checked});
-  if (off) S[k].applyOptions({visible:false});
-  leg.appendChild(l);
+const CT = -6*3600, LW = LightweightCharts;
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const base = h => ({ height:h, layout:{background:{color:'transparent'},textColor:'#8792a2',fontSize:11,attributionLogo:false},
+  grid:{vertLines:{visible:false},horzLines:{color:'#1a212b'}}, rightPriceScale:{borderVisible:false,minimumWidth:70},
+  timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false,rightOffset:4,minBarSpacing:0.001},
+  crosshair:{mode:0,vertLine:{color:'#3b4656',labelBackgroundColor:'#222a35'},horzLine:{color:'#3b4656',labelBackgroundColor:'#222a35'}},
+  handleScale:{axisPressedMouseMove:{time:true,price:false}} });
+const mk = (id, opt) => LW.createChart(document.getElementById(id), {...base(document.getElementById(id).clientHeight), ...opt});
+const cP = mk('cPrice', {localization:{priceFormatter:p=>p.toFixed(5)}});
+const cD = mk('cDev',   {localization:{priceFormatter:p=>(p>0?'+':'')+p.toFixed(0)+' bp'}});
+const cI = mk('cInv',   {localization:{priceFormatter:p=>(p>0?'+':'')+Math.round(p).toLocaleString()}});
+for (const c of [cP,cD]) c.timeScale().applyOptions({visible:false});
+const ln = {priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false};
+const S = {
+  bn:   cP.addLineSeries({...ln, color:css('--bn'), lineWidth:1, visible:false}),
+  fair: cP.addLineSeries({...ln, color:css('--fair'), lineWidth:2, lastValueVisible:true}),
+  pool: cP.addLineSeries({...ln, color:css('--pool'), lineWidth:2, lineType:1, lastValueVisible:true}),
+  buys: cP.addLineSeries({...ln, color:css('--buy'), lineVisible:false, pointMarkersVisible:true, pointMarkersRadius:4}),
+  sells:cP.addLineSeries({...ln, color:css('--sell'), lineVisible:false, pointMarkersVisible:true, pointMarkersRadius:4}),
+  dev:  cD.addBaselineSeries({...ln, baseValue:{type:'price',price:0}, lineWidth:1,
+          topLineColor:'#f0545c', topFillColor1:'#f0545c33', topFillColor2:'#f0545c05',
+          bottomLineColor:'#2fbf71', bottomFillColor1:'#2fbf7105', bottomFillColor2:'#2fbf7133', lastValueVisible:true}),
+  dBuy: cD.addLineSeries({...ln, color:css('--buy'), lineVisible:false, pointMarkersVisible:true, pointMarkersRadius:3}),
+  dSell:cD.addLineSeries({...ln, color:css('--sell'), lineVisible:false, pointMarkersVisible:true, pointMarkersRadius:3}),
+  inv:  cI.addBaselineSeries({...ln, baseValue:{type:'price',price:0}, lineWidth:2, lineType:1,
+          topLineColor:'#a78bfa', topFillColor1:'#a78bfa30', topFillColor2:'#a78bfa05',
+          bottomLineColor:'#a78bfa', bottomFillColor1:'#a78bfa05', bottomFillColor2:'#a78bfa30', lastValueVisible:true}),
+};
+let F=0.0015, M=6e-4, CAP=10000, hours=2, since=0, busy=false, showRev=false, follow=true;
+const R = {pool:[], fair:[], bn:[], inv:[]}; let trades=[], acct=null, grid=null;
+const thr = () => ({sell:((1+M)/(1-F)-1)*1e4, buy:((1-M)*(1-F)-1)*1e4});
+let lines = [];
+function setLines(){
+  for (const [s,l] of lines) s.removePriceLine(l); lines = [];
+  const t = thr();
+  for (const [v,c,txt] of [[t.sell,'#f0545c','sell line'],[t.buy,'#2fbf71','buy line']])
+    lines.push([S.dev, S.dev.createPriceLine({price:v,color:c,lineWidth:1,lineStyle:2,axisLabelVisible:true,title:txt})]);
+  for (const v of [CAP,-CAP]) lines.push([S.inv, S.inv.createPriceLine({price:v,color:'#5c6672',lineWidth:1,lineStyle:2,axisLabelVisible:false,title:v>0?'cap':'−cap'})]);
 }
-let F = 0.0015, M = 6e-4, since = 0, hours = 2, trades = [], busy = false;
-const dedup = a => { const o=[]; for (const p of a){ const t=tz(p[0]); if(o.length&&o[o.length-1].time>=t) o[o.length-1].value=p[1]; else o.push({time:t,value:p[1]}); } return o; };
-const lastT = {};
-function push(k, pts, reset){ if(reset){ S[k].setData(pts); lastT[k] = pts.length? pts[pts.length-1].time : 0; return; }
-  for (const p of pts) if (p.time >= (lastT[k]||0)) { S[k].update(p); lastT[k] = p.time; } }
-function render(trs){
-  const fmt = t => new Date((t+CT)*1000).toISOString().slice(11,19);
-  const hs = id => { const [a,b]=id.split('@'); const [s,n]=b.split('.'); return `https://hashscan.io/mainnet/transaction/${a}-${s}-${n}`; };
-  document.getElementById('tb').innerHTML = trs.slice().reverse().map(x => {
-    const side = x.dir>0?'buy':'sell', edge = x.ok? (x.dir>0? (x.fair-x.px)/x.fair : (x.px-x.fair)/x.fair)*1e4 : null;
-    return `<tr data-t="${x.t}" class="${x.ok?'':'rev'}"><td class="l">${new Date((x.t+CT)*1000).toISOString().slice(5,10)} ${fmt(x.t)}</td>
-      <td class="l ${x.ok?side:''}">${side.toUpperCase()}</td><td>${x.ok?x.hbar.toFixed(1):''}</td><td>${x.ok?x.usdc.toFixed(2):''}</td>
-      <td>${x.ok?x.px.toFixed(6):''}</td><td>${x.fair.toFixed(6)}</td><td>${edge==null?'':edge.toFixed(1)}</td><td>${x.gas_hbar.toFixed(3)}</td>
-      <td class="l">${x.ok?'filled':x.status.replace('CONTRACT_REVERT_EXECUTED','reverted (price moved)')}</td><td class="l"><a href="${hs(x.txid)}" target="_blank">hashscan</a></td></tr>`;}).join('');
-  for (const tr of document.querySelectorAll('#tb tr')) tr.onclick = e => { if(e.target.tagName=='A') return;
-    const t = tz(+tr.dataset.t); chart.timeScale().setVisibleRange({from:t-300,to:t+300}); };
+setLines();
+
+// keep the three panes on one time axis (identical 1-s grids -> identical logical indices)
+let syncing=false;
+for (const a of [cP,cD,cI]) a.timeScale().subscribeVisibleLogicalRangeChange(r => {
+  if (syncing||!r) return; syncing=true;
+  for (const b of [cP,cD,cI]) if (b!==a) b.timeScale().setVisibleLogicalRange(r);
+  if (grid && !S._building) follow = r.to >= grid.n - 3;
+  syncing=false; });
+
+const ff = (arr, t0, n) => { // forward-fill raw [[t,v]] onto the 1-s grid (value at the end of each second)
+  const out = new Array(n); let j=0, v=null;
+  for (let i=0;i<n;i++){ const t=t0+i+1; while (j<arr.length && arr[j][0] < t){ v=arr[j][1]; j++; } out[i]=v; }
+  return out; };
+function build(){
+  if (!R.pool.length || !R.fair.length) return;
+  const t0 = Math.floor(Math.max(R.pool[0][0], R.fair[0][0])), t1 = Math.floor(Math.max(R.pool.at(-1)[0], R.fair.at(-1)[0]));
+  const oldT0 = grid ? grid.t0 : null;
+  const n = t1-t0+1, P = ff(R.pool,t0,n), FV = ff(R.fair,t0,n), B = ff(R.bn,t0,n), I = ff(R.inv,t0,n);
+  grid = {t0, n, P, FV, I};
+  const pt = (a,i) => a[i]==null ? {time:t0+i+CT} : {time:t0+i+CT, value:a[i]};
+  const prev = cP.timeScale().getVisibleLogicalRange(), oldN = S._n||0;
+  S._building = true;
+  S.pool.setData(P.map((_,i)=>pt(P,i))); S.fair.setData(FV.map((_,i)=>pt(FV,i))); S.bn.setData(B.map((_,i)=>pt(B,i)));
+  S.dev.setData(P.map((p,i)=> p&&FV[i] ? {time:t0+i+CT, value:(p/FV[i]-1)*1e4} : {time:t0+i+CT}));
+  S.inv.setData(I.map((_,i)=>pt(I,i)));
+  const ok = trades.filter(x=>x.ok && x.t>=t0 && x.t<t1+1);
+  const dots = (d, f) => { const m=new Map(); for (const x of ok.filter(x=>x.dir==d)) m.set(Math.floor(x.t)+CT, f(x)); return [...m].sort((a,b)=>a[0]-b[0]).map(([time,value])=>({time,value})); };
+  S.buys.setData(dots(1,x=>x.px)); S.sells.setData(dots(-1,x=>x.px));
+  S.dBuy.setData(dots(1,x=>x.dev_bp??0)); S.dSell.setData(dots(-1,x=>x.dev_bp??0));
+  S._n = n;
+  if (!prev || oldN===0) cP.timeScale().fitContent();
+  else if (follow) { const w = prev.to-prev.from; cP.timeScale().setVisibleLogicalRange({from:n-1-w+4, to:n-1+4}); }
+  else { const sh = oldT0!=null ? oldT0 - t0 : 0; cP.timeScale().setVisibleLogicalRange({from:prev.from+sh, to:prev.to+sh}); }
+  S._building = false;
 }
+const fairAt = t => { if(!grid) return null; const i=Math.floor(t)-grid.t0; return i>=0&&i<grid.n ? grid.FV[i] : null; };
+const after5 = x => { const f=fairAt(x.t+300); return f==null ? null : x.dir*(f-x.px)/x.px*1e4; };
+const edge = x => x.dir*(x.fair-x.px)/x.fair*1e4;
+const fmtT = t => new Date((t+CT)*1000).toISOString().slice(11,19);
+const usd = v => (v<0?'−$':'$')+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const sgn = (v,d=1,u='',pre='') => v==null?'<span style="color:#5c6672">pending</span>':`<span class="${v>=0?'pos':'neg'}">${v>=0?'+':'−'}${pre}${Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d})}${u}</span>`;
+const hs = id => { const [a,b]=id.split('@'); const [s,n]=b.split('.'); return `https://hashscan.io/mainnet/transaction/${a}-${s}-${n}`; };
+
+function table(){
+  const rows = trades.filter(x=>x.ok||showRev).slice().reverse();
+  document.getElementById('tb').innerHTML = rows.map(x => x.ok ?
+    `<tr data-t="${x.t}"><td class="l">${fmtT(x.t)}</td><td class="l"><span class="pill ${x.dir>0?'buy':'sell'}">${x.dir>0?'BUY':'SELL'}</span></td>
+     <td>${Math.abs(x.hbar).toLocaleString(undefined,{maximumFractionDigits:0})}</td><td>${x.px.toFixed(5)}</td><td>${x.fair.toFixed(5)}</td>
+     <td>${sgn(edge(x),1,' bp')}</td><td>${sgn(after5(x),1,' bp')}</td><td>${x.gas_hbar.toFixed(2)}</td><td class="l"><a href="${hs(x.txid)}" target="_blank">view ↗</a></td></tr>` :
+    `<tr class="rev" data-t="${x.t}"><td class="l">${fmtT(x.t)}</td><td class="l">${x.dir>0?'buy':'sell'}</td><td colspan="5" style="text-align:left">reverted: pool moved before ours landed (no fill)</td><td>${x.gas_hbar.toFixed(2)}</td><td class="l"><a href="${hs(x.txid)}" target="_blank">view ↗</a></td></tr>`).join('');
+  for (const tr of document.querySelectorAll('#tb tr')) tr.onclick = e => { if (e.target.tagName==='A'||!grid) return;
+    const i = Math.floor(+tr.dataset.t)-grid.t0; follow=false; cP.timeScale().setVisibleLogicalRange({from:i-240,to:i+240}); };
+}
+function kpis(){
+  const ok = trades.filter(x=>x.ok), a = acct;
+  if (a){ document.getElementById('kVal').textContent = usd(a.value);
+    document.getElementById('kValS').textContent = `${Math.round(a.hbar).toLocaleString()} HBAR + ${usd(a.usdc)} USDC`;
+    document.getElementById('kStart').innerHTML = sgn(a.vs_start,2,'','$');
+    document.getElementById('kHold').innerHTML = sgn(a.vs_hold,2,'','$'); }
+  const inv = R.inv.length ? R.inv.at(-1)[1] : null;
+  if (inv!=null){ document.getElementById('kInv').textContent = (inv>=0?'+':'−')+Math.abs(Math.round(inv)).toLocaleString()+' HBAR';
+    const f = Math.max(-1,Math.min(1,inv/CAP)), b=document.getElementById('kInvBar');
+    b.style.left = (f<0? 50+f*50 : 50)+'%'; b.style.width = Math.abs(f*50)+'%'; }
+  if (grid){ const i=grid.n-1, d=(grid.P[i]/grid.FV[i]-1)*1e4, t=thr();
+    document.getElementById('kDev').innerHTML = sgn(d,1,' bp');
+    document.getElementById('kDevS').textContent = d>t.sell ? 'pool rich: sell zone' : d<t.buy ? 'pool cheap: buy zone' : 'inside the band: no trade'; }
+  const ed = ok.map(edge), af = ok.map(after5).filter(v=>v!=null), w = a => a.length? a.reduce((s,v)=>s+v,0)/a.length : null;
+  document.getElementById('kFills').textContent = ok.length;
+  document.getElementById('kFillsS').innerHTML = ok.length ? `edge ${sgn(w(ed),1,' bp')} · 5 min later ${sgn(w(af),1,' bp')}` : 'none yet';
+}
+
+// tooltip on the price pane
+const tip = document.getElementById('tip');
+cP.subscribeCrosshairMove(p => {
+  if (!p.point || p.time==null || !grid){ tip.style.display='none'; return; }
+  const i = p.time-CT-grid.t0; if (i<0||i>=grid.n){ tip.style.display='none'; return; }
+  const P=grid.P[i], FV=grid.FV[i];
+  let h = `<div class="r"><span class="k">${fmtT(p.time-CT)} CT</span></div><hr>
+    <div class="r"><span class="k">Pool</span><span>${P?.toFixed(5)??'–'}</span></div>
+    <div class="r"><span class="k">Fair</span><span>${FV?.toFixed(5)??'–'}</span></div>
+    <div class="r"><span class="k">Pool vs fair</span><span>${P&&FV?sgn((P/FV-1)*1e4,1,' bp'):'–'}</span></div>`;
+  const near = trades.filter(x=>x.ok && Math.abs(x.t-(p.time-CT))<=2);
+  for (const x of near) h += `<hr><div class="r"><span class="pill ${x.dir>0?'buy':'sell'}">${x.dir>0?'BOUGHT':'SOLD'}</span><span>${Math.abs(x.hbar).toLocaleString(undefined,{maximumFractionDigits:0})} HBAR</span></div>
+    <div class="r"><span class="k">at</span><span>${x.px.toFixed(5)}</span></div>
+    <div class="r"><span class="k">edge vs fair</span><span>${sgn(edge(x),1,' bp')}</span></div>
+    <div class="r"><span class="k">after 5 min</span><span>${sgn(after5(x),1,' bp')}</span></div>`;
+  tip.innerHTML = h; tip.style.display='block';
+  const box = document.getElementById('cPrice'), x = p.point.x + 16, y = p.point.y + 30;
+  tip.style.left = (x + 210 > box.clientWidth ? p.point.x - 220 : x) + 'px'; tip.style.top = Math.min(y, box.clientHeight - 120) + 'px';
+});
+for (const [a,others] of [[cP,[cD,cI]],[cD,[cP,cI]],[cI,[cP,cD]]]) a.subscribeCrosshairMove(p => {
+  for (const o of others) { try { if (p.time==null) o.clearCrosshairPosition(); else o.setCrosshairPosition(NaN, p.time, o===cP?S.pool:o===cD?S.dev:S.inv); } catch(e){} } });
+
+for (const s of document.querySelectorAll('#lg span')) s.onclick = () => { s.classList.toggle('off'); S[s.dataset.k].applyOptions({visible:!s.classList.contains('off')}); };
+document.getElementById('showRev').onchange = e => { showRev=e.target.checked; table(); };
+for (const b of document.querySelectorAll('#seg button')) b.onclick = () => {
+  document.querySelectorAll('#seg button').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+  hours=+b.dataset.h; since=0; for (const k in R) R[k]=[]; trades=[]; S._n=0; follow=true; tick(); };
+new ResizeObserver(() => { for (const [c,id] of [[cP,'cPrice'],[cD,'cDev'],[cI,'cInv']]) { const e=document.getElementById(id); c.resize(e.clientWidth, e.clientHeight); } })
+  .observe(document.querySelector('.wrap'));
+
+const app = (k, a) => { const last = R[k].length ? R[k].at(-1)[0] : -1; for (const p of a) if (p[0] > last) R[k].push(p); };
 async function tick(){
-  if (busy) return; busy = true;
+  if (busy) return; busy=true;
   try {
     const r = await (await fetch(`/data?hours=${hours}&since=${since}`)).json();
-    const reset = since == 0; F = r.F; M = r.m_bp/1e4;
-    const P = dedup(r.pool), FV = dedup(r.fair);
-    push('pool', P, reset); push('ask', P.map(p=>({time:p.time,value:p.value/(1-F)})), reset);
-    push('bid', P.map(p=>({time:p.time,value:p.value*(1-F)})), reset);
-    push('bn', dedup(r.binance), reset); push('bnb', dedup(r.bn_bid), reset); push('bna', dedup(r.bn_ask), reset); push('fair', FV, reset);
-    push('tsell', FV.map(p=>({time:p.time,value:p.value*(1+M)/(1-F)})), reset);
-    push('tbuy', FV.map(p=>({time:p.time,value:p.value*(1-M)*(1-F)})), reset);
-    if (reset) trades = r.trades; else { const seen = new Set(trades.map(x=>x.txid)); trades = trades.concat(r.trades.filter(x=>!seen.has(x.txid))).sort((a,b)=>a.t-b.t); }
-    const ok = trades.filter(x=>x.ok);
-    S.buys.setData(dedup(ok.filter(x=>x.dir>0).map(x=>[x.t,x.px])));
-    S.sells.setData(dedup(ok.filter(x=>x.dir<0).map(x=>[x.t,x.px])));
-    for (const [k,d] of [['buys',1],['sells',-1]]) { const m = new Map();
-      for (const x of ok.filter(x=>x.dir==d)) { const t = tz(x.t); m.set(t, (m.get(t)||0) + Math.abs(x.hbar)); }
-      S[k].setMarkers([...m].map(([t,h])=>({time:t,position:d>0?'belowBar':'aboveBar',color:d>0?'#3fb950':'#f85149',
-        shape:d>0?'arrowUp':'arrowDown',text:(d>0?'B ':'S ')+(h/1000).toFixed(1)+'k'}))); }
-    render(trades);
-    const lp = r.pool.length? r.pool[r.pool.length-1][1] : (S._lp||0); if (r.pool.length) S._lp = lp;
-    const lf = r.fair.length? r.fair[r.fair.length-1][1] : S._lf; if (r.fair.length) S._lf = lf;
-    if (lp && lf) { document.getElementById('sPool').textContent = lp.toFixed(5); document.getElementById('sFair').textContent = lf.toFixed(5);
-      document.getElementById('sDev').textContent = ((lp/lf-1)*1e4).toFixed(1)+' bp'; }
-    if (r.hb.length){ const h = r.hb[r.hb.length-1]; document.getElementById('sInv').textContent = (h[3]>=0?'+':'')+h[3].toFixed(0)+' HBAR';
-      document.getElementById('sPnl').textContent = (h[4]>=0?'+$':'-$')+Math.abs(h[4]).toFixed(2); }
-    document.getElementById('sUpd').textContent = new Date((r.now+CT)*1000).toISOString().slice(11,19)+' CT';
-    since = r.now - 120;   // overlap: the mirror shows swaps a few seconds late; dedup handles repeats
-    if (reset) chart.timeScale().fitContent();
-  } catch(e){ console.error(e); document.getElementById('sUpd').textContent = 'error: '+e; }
-  busy = false;
+    F=r.F; M=r.m_bp/1e4; CAP=r.cap||CAP; acct=r.acct||acct;
+    app('pool', r.pool); app('fair', r.fair); app('bn', r.binance); app('inv', r.inv);
+    const seen = new Set(trades.map(x=>x.txid)); trades = trades.concat(r.trades.filter(x=>!seen.has(x.txid))).sort((a,b)=>a.t-b.t);
+    const cut = r.now - hours*3600; for (const k in R) { let i=0; while (i<R[k].length-1 && R[k][i+1][0] < cut) i++; if (i) R[k].splice(0,i); }
+    trades = trades.filter(x => x.t >= cut);
+    build(); table(); kpis();
+    since = r.now - 120;
+    document.getElementById('upd').textContent = 'live · ' + fmtT(r.now) + ' CT'; document.getElementById('dot').className='dot';
+  } catch(e){ console.error(e); document.getElementById('upd').textContent='reconnecting…'; document.getElementById('dot').className='dot stale'; }
+  busy=false;
 }
-document.getElementById('hours').onchange = e => { hours = +e.target.value; since = 0; tick(); };
-tick(); setInterval(tick, 3000);
+tick(); setInterval(tick, 4000);
 </script></body></html>
