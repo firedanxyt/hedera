@@ -81,7 +81,7 @@ class Binance:  # aggTrades -> the bot's mid: avg(last aggressive buy, last aggr
             if len(d) < 1000: return n
 
 class Bot:  # incremental reader of every live run's harb.jsonl
-    def __init__(s): s.off, s.live, s.hb, s.trades, s.dec, s.dev = {}, {}, [], [], [], {}
+    def __init__(s): s.off, s.live, s.hb, s.trades, s.dec, s.dev, s.dfull, s.blk = {}, {}, [], [], [], {}, {}, []
 
     def update(s):
         for f in sorted(glob.glob(RUNS + "/*/harb.jsonl")):
@@ -101,16 +101,44 @@ class Bot:  # incremental reader of every live run's harb.jsonl
                         s.hb.append((d["t_ns"] / 1e9, d["prem_bp"], d["usdt"], d["inv"], d["pnl_vs_start_at_fair"], d["pool"], d["fair"], f))
                     elif k == "decision" and d.get("action") == "take":
                         s.dec.append((d["t_ex"], d["fair"], d["prem_bp"], d["R"])); s.dev[(d["t_ex"], d["dir"])] = d["dev_bp"]
+                        s.dfull[(d["t_ex"], d["dir"], round(d["plan_in_raw"]))] = d
+                    elif k == "decision" and d.get("action") == "blocked_cap":
+                        s.blk.append((d["t_recv"], d["dir"], d["dev_bp"], d["inv"]))
                     elif k == "sent":
                         du, dh = d["d_usdc_raw"] / 1e6, d["d_whbar_raw"] / 1e8
-                        s.trades.append({"t": d["cons_ns"] / 1e9, "t_dec": d["t_ex"], "dev_bp": s.dev.get((d["t_ex"], d["dir"])),
+                        s.trades.append({"t": d["cons_ns"] / 1e9, "t_dec": d["t_ex"], "dev_bp": s.dev.get((d["t_ex"], d["dir"])), "src": "log",
+                                         "key": [d["t_ex"], d["dir"], round(d["plan_in_raw"])], "sent": d,
                                          "ok": d["status"] == "SUCCESS", "dir": d["dir"], "usdc": du, "hbar": dh,
                                          "px": abs(du / dh) if dh else None, "fair": d["fair"], "limit": d["Pt"], "gas_hbar": d["fee_hbar"],
                                          "status": d["status"], "txid": d["txid"], "run": os.path.basename(os.path.dirname(f))})
-        s.hb.sort(); s.dec.sort(); s.trades.sort(key=lambda x: x["t"])
+        s.hb.sort(); s.dec.sort(); s.blk.sort(); s.trades.sort(key=lambda x: x["t"])
 
 
-pool, bn, bot = Pool(), Binance(), Bot(); last_upd = [0.0]; t_boot = [None]; acct = {"t": 0.0}
+class Chain:  # our swap transactions straight from the mirror; fills the bot could not log
+    def __init__(s): s.par, s.detail, s.t_hi, s.t_lo, s.t_poll = {}, {}, None, None, 0.0
+
+    def update(s, t0, logged):
+        wider = s.t_lo is None or t0 < s.t_lo - 1
+        if time.time() - s.t_poll < 20 and not wider: return
+        s.t_poll = time.time(); lo = t0 if wider else s.t_hi
+        if wider: s.t_lo = t0
+        u = f"{M}/api/v1/transactions?account.id={ACCT}&transactiontype=CONTRACTCALL&timestamp=gt:{lo:.9f}&timestamp=lte:{time.time() + 60:.0f}&limit=100&order=asc"
+        while u:
+            d = get(u)
+            for t in d["transactions"]:
+                k = t["transaction_id"]
+                if not k.startswith(ACCT + "-"): continue
+                ts = float(t["consensus_timestamp"]); s.t_hi = max(s.t_hi or 0, ts)
+                if k not in s.par or ts < s.par[k]["t"]: s.par[k] = {"t": ts, "result": t["result"], "fee": t["charged_tx_fee"] / 1e8}
+            nx = d["links"].get("next"); u = M + nx if nx else None
+        for k, v in s.par.items():  # token deltas only for swaps the logs do not have (one detail call each, cached)
+            if k in logged or k in s.detail or v["t"] < t0: continue
+            recs = get(f"{M}/api/v1/transactions/{k}")["transactions"]
+            tok = lambda tid: sum(int(z["amount"]) for r in recs for z in r.get("token_transfers", []) if z["account"] == ACCT and z["token_id"] == tid)
+            s.detail[k] = (tok(USDC_ID) / 1e6, tok(WH_ID) / 1e8)
+
+
+pool, bn, bot, chain = Pool(), Binance(), Bot(), Chain(); last_upd = [0.0]; t_boot = [None]; acct = {"t": 0.0}
 
 
 def balances():  # chain balances of the bot account, at most every 15 s
@@ -130,12 +158,31 @@ def refresh(hours):
         a = pool.update(t0); b = bn.update(t0); bot.update(); last_upd[0] = time.time()
         try: balances()
         except Exception as e: print("balances", e, flush=True)
+        try: chain.update(t0, {txkey(x["txid"]) for x in bot.trades})
+        except Exception as e: print("chain", e, flush=True)
         keep = time.time() - (MAXH + 1) * 3600  # trim memory
         for o in (pool, bn):
             i = bisect.bisect_left(o.t, keep)
             if i > 1000:
                 for a in (o.t, o.p) + ((o.bid, o.ask, o.last) if o is bn else ()): del a[:i]
         if a or b > 30: print(f"{time.strftime('%H:%M:%SZ', time.gmtime())} +{a} swaps +{b} binance s, trades {len(bot.trades)}", flush=True)
+
+
+def txkey(txid):  # bot "0.0.X@S.N" -> mirror "0.0.X-S-N"
+    a, b = txid.split("@"); sec, ns = b.split("."); return f"{a}-{sec}-{ns}"
+
+
+def chain_trades(t0, FVt, FVv):
+    out = []; logged = {txkey(x["txid"]) for x in bot.trades}
+    for k, v in chain.par.items():
+        if k in logged or v["t"] <= t0 or k not in chain.detail: continue
+        du, dh = chain.detail[k]; ok = v["result"] == "SUCCESS" and dh != 0
+        i = bisect.bisect_right(FVt, v["t"]) - 1; fv = FVv[i] if i >= 0 else None
+        a, sec, ns = k.split("-"); txid = f"{a}@{sec}.{ns}"
+        out.append({"t": v["t"], "t_dec": None, "dev_bp": None, "src": "chain", "key": None, "ok": ok,
+                    "dir": (1 if dh > 0 else -1) if ok else 0, "usdc": du, "hbar": dh, "px": abs(du / dh) if ok else None,
+                    "fair": fv, "limit": None, "gas_hbar": v["fee"], "status": v["result"], "txid": txid, "run": "not logged"})
+    return out
 
 
 def prem_at(t):  # bot premium/USDT in force at t (last heartbeat or take decision at or before t)
@@ -154,9 +201,10 @@ def series(since, hours):
         pb, u = prem_at(t); t = round(t, 3)
         B.append([t, p * u]); BB.append([t, b * u]); BA.append([t, a * u])
         FV.append([t, (lp if t < FIX_T else p) * u * math.exp(pb / 1e4)])  # the fair the bot actually used
-    T = [x for x in bot.trades if x["t"] > t0]
+    T = [{k: v for k, v in x.items() if k != "sent"} for x in bot.trades if x["t"] > t0]
+    T += chain_trades(t0, [p[0] for p in FV], [p[1] for p in FV]); T.sort(key=lambda x: x["t"])
     # inventory vs the start baseline: heartbeats set it, fills step it
-    ev = [(h[0], 0, h[3]) for h in bot.hb] + [(x["t"], 1, x["hbar"]) for x in bot.trades if x["ok"]]
+    ev = [(h[0], 0, h[3]) for h in bot.hb] + [(x["t"], 1, x["hbar"]) for x in T if x["ok"]]
     ev.sort(); inv, I = None, []
     for t, k, v in ev:
         inv = v if k == 0 else (inv + v if inv is not None else None)
@@ -169,14 +217,60 @@ def series(since, hours):
             "m_bp": 6, "cap": 10000, "inv": I, "acct": A, "hb": [h[:5] for h in bot.hb if h[0] > t0]}
 
 
+def replay(txid):
+    """Everything the bot knew and did around one trade, for the step-by-step decision replay."""
+    with lock:  # snapshot the bot state; network fetches happen without the lock
+        tr = next((x for x in bot.trades if x["txid"] == txid), None)
+        if tr is None: return {"error": "This trade is not in the bot logs (it happened while logging was down), so there is no decision record to replay."}
+        d = bot.dfull.get(tuple(tr["key"]))
+        if d is None: return {"error": "decision record not found"}
+        sent = tr["sent"]; te = d["t_ex"]; cons = sent["cons_ns"] / 1e9
+        a, b = te - 60, max(cons, te) + 25
+        others = [{k: v for k, v in x.items() if k != "sent"} for x in bot.trades if a <= x["t"] <= b and x["txid"] != txid]
+        takes = [v for v in list(bot.dfull.values()) if a <= v["t_recv"] <= b]
+        blk = [x for x in bot.blk if a <= x[0] <= b]
+        pb, u = d["prem_bp"], prem_at(te)[1]
+    # Binance trades -> the mid the bot computed (last trade before FIX_T, avg of last aggressive buy/sell after)
+    B = "https://api.binance.com/api/v3/aggTrades?symbol=HBARUSDT"; raw = []
+    r = get(f"{B}&startTime={int(a * 1000)}&endTime={int(b * 1000)}&limit=1000")
+    while r:
+        raw += [x for x in r if x["T"] <= b * 1000]
+        if len(r) < 1000 or r[-1]["T"] > b * 1000: break
+        r = get(f"{B}&fromId={r[-1]['a'] + 1}&limit=1000")
+    lb = ls = tb = ts_ = 0.0; out = []
+    for x in raw:
+        t, px, sell = x["T"] / 1000, float(x["p"]), x["m"]
+        if sell: ls, ts_ = px, t
+        else: lb, tb = px, t
+        both = tb > 0 and ts_ > 0 and t - tb <= 30 and t - ts_ <= 30
+        mid = (0.5 * (lb + ls) if both else px) if t >= FIX_T else px
+        out.append([round(t, 3), px, -1 if sell else 1, float(x["q"]), mid * u, mid * u * math.exp(pb / 1e4)])
+    # pool swaps (price after each), 10 min of history so the level before the window is known
+    pl = []; uu = f"{M}/api/v1/contracts/{POOL}/results/logs?topic0={T3}&timestamp=gte:{te - 600:.3f}&timestamp=lte:{b:.3f}&limit=100&order=asc"
+    while uu:
+        dd = get(uu); logs = dd.get("logs", [])
+        for l in logs:
+            sq = int(l["data"][2:][128:192], 16) / 2 ** 96; pl.append([float(l["timestamp"]), 100 / sq / sq, l["transaction_hash"]])
+        nx = dd.get("links", {}).get("next"); uu = M + nx if nx and logs else None
+    return {"trade": {k: v for k, v in tr.items() if k != "sent"}, "decision": d, "sent": sent, "binance": out, "pool": pl,
+            "usdt": u, "F": F, "m_bp": 6, "cap": 10000, "fix_t": FIX_T, "other_trades": others, "takes": takes,
+            "blocked": blk, "window": [a, b]}
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(s, *a): pass
 
     def do_GET(s):
         from urllib.parse import urlparse, parse_qs
         u = urlparse(s.path); q = parse_qs(u.query)
-        if u.path == "/":
-            body = open(os.path.join(HERE, "index.html"), "rb").read(); ct = "text/html"
+        if u.path in ("/", "/replay.js"):
+            fn = "index.html" if u.path == "/" else "replay.js"
+            body = open(os.path.join(HERE, fn), "rb").read(); ct = "text/html" if fn.endswith("html") else "text/javascript"
+        elif u.path == "/replay":
+            try:
+                res = replay(q.get("tx", [""])[0])
+            except Exception as e: res = {"error": repr(e)[:200]}
+            body = json.dumps(res).encode(); ct = "application/json"
         elif u.path == "/data":
             hours = float(q.get("hours", ["2"])[0]); since = float(q.get("since", ["0"])[0])
             try: refresh(hours)

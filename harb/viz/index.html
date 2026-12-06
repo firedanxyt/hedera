@@ -47,6 +47,8 @@ td.l,th.l{text-align:left} tbody tr{cursor:pointer} tbody tr:hover td{background
 tr.rev td{color:#5c6672} a{color:#6cb6ff;text-decoration:none}
 .tbar{display:flex;align-items:center;gap:12px;padding:2px 4px 8px;color:var(--muted);font-size:12px}
 .tbar label{margin-left:auto;cursor:pointer}
+.rb{background:#1c2430;border:1px solid #2b3647;color:#cdd5df;border-radius:6px;padding:2px 8px;font:inherit;font-size:11.5px;cursor:pointer}
+.rb:hover{background:#243042;color:#fff} .m{color:#8792a2}
 @media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}}
 </style></head><body><div class="wrap">
 
@@ -89,13 +91,14 @@ tr.rev td{color:#5c6672} a{color:#6cb6ff;text-decoration:none}
 </div>
 
 <div class="card">
-  <div class="tbar"><b style="color:var(--text)">Trades</b><span>edge = our price vs fair when we traded · after 5 min = our price vs fair 5 minutes later (+ = good for us)</span>
+  <div class="tbar"><b style="color:var(--text)">Trades</b><span>edge = our price vs fair when we traded · after 5 min = our price vs fair 5 minutes later (+ = good for us) · ▶ replay shows how the bot made the decision</span>
     <label><input type="checkbox" id="showRev"> show reverted</label></div>
-  <div class="tw"><table><thead><tr><th class="l">Time (CT)</th><th class="l">Side</th><th>HBAR</th><th>Price</th><th>Fair</th><th>Edge</th><th>After 5 min</th><th>Gas</th><th class="l">Tx</th></tr></thead>
+  <div class="tw"><table><thead><tr><th class="l">Time (CT)</th><th class="l">Side</th><th>HBAR</th><th>Price</th><th>Fair</th><th>Edge</th><th>After 5 min</th><th>Gas</th><th class="l">Tx</th><th class="l"></th></tr></thead>
   <tbody id="tb"></tbody></table></div>
 </div>
 <div style="color:#5c6672;font-size:11px;text-align:right">charts: <a href="https://www.tradingview.com/" target="_blank" style="color:#5c6672">TradingView Lightweight Charts</a></div>
 </div>
+<script src="/replay.js"></script>
 <script>
 const CT = -6*3600, LW = LightweightCharts;
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -174,7 +177,7 @@ function build(){
 }
 const fairAt = t => { if(!grid) return null; const i=Math.floor(t)-grid.t0; return i>=0&&i<grid.n ? grid.FV[i] : null; };
 const after5 = x => { const f=fairAt(x.t+300); return f==null ? null : x.dir*(f-x.px)/x.px*1e4; };
-const edge = x => x.dir*(x.fair-x.px)/x.fair*1e4;
+const edge = x => x.fair ? x.dir*(x.fair-x.px)/x.fair*1e4 : null;
 const fmtT = t => new Date((t+CT)*1000).toISOString().slice(11,19);
 const usd = v => (v<0?'−$':'$')+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 const sgn = (v,d=1,u='',pre='') => v==null?'<span style="color:#5c6672">pending</span>':`<span class="${v>=0?'pos':'neg'}">${v>=0?'+':'−'}${pre}${Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d})}${u}</span>`;
@@ -184,10 +187,14 @@ function table(){
   const rows = trades.filter(x=>x.ok||showRev).slice().reverse();
   document.getElementById('tb').innerHTML = rows.map(x => x.ok ?
     `<tr data-t="${x.t}"><td class="l">${fmtT(x.t)}</td><td class="l"><span class="pill ${x.dir>0?'buy':'sell'}">${x.dir>0?'BUY':'SELL'}</span></td>
-     <td>${Math.abs(x.hbar).toLocaleString(undefined,{maximumFractionDigits:0})}</td><td>${x.px.toFixed(5)}</td><td>${x.fair.toFixed(5)}</td>
-     <td>${sgn(edge(x),1,' bp')}</td><td>${sgn(after5(x),1,' bp')}</td><td>${x.gas_hbar.toFixed(2)}</td><td class="l"><a href="${hs(x.txid)}" target="_blank">view ↗</a></td></tr>` :
-    `<tr class="rev" data-t="${x.t}"><td class="l">${fmtT(x.t)}</td><td class="l">${x.dir>0?'buy':'sell'}</td><td colspan="5" style="text-align:left">reverted: pool moved before ours landed (no fill)</td><td>${x.gas_hbar.toFixed(2)}</td><td class="l"><a href="${hs(x.txid)}" target="_blank">view ↗</a></td></tr>`).join('');
+     <td>${Math.abs(x.hbar).toLocaleString(undefined,{maximumFractionDigits:0})}</td><td>${x.px.toFixed(5)}</td><td>${x.fair?x.fair.toFixed(5):'–'}</td>
+     <td>${x.src==='chain'?'<span class="m" title="not logged: fair rebuilt from Binance">~</span>':''}${sgn(edge(x),1,' bp')}</td><td>${sgn(after5(x),1,' bp')}</td><td>${x.gas_hbar.toFixed(2)}</td><td class="l"><a href="${hs(x.txid)}" target="_blank">view ↗</a></td>
+     <td class="l">${x.src==='chain'?'<span style="color:#5c6672">not logged</span>':`<button class="rb" data-tx="${x.txid}">▶ replay</button>`}</td></tr>` :
+    `<tr class="rev" data-t="${x.t}"><td class="l">${fmtT(x.t)}</td><td class="l">${x.dir>0?'buy':'sell'}</td><td colspan="5" style="text-align:left">reverted: pool moved before ours landed (no fill)</td><td>${x.gas_hbar.toFixed(2)}</td><td class="l"><a href="${hs(x.txid)}" target="_blank">view ↗</a></td>
+     <td class="l">${x.src==='chain'?'<span style="color:#5c6672">not logged</span>':`<button class="rb" data-tx="${x.txid}">▶ replay</button>`}</td></tr>`).join('');
+  for (const b of document.querySelectorAll('#tb .rb')) b.onclick = e => { e.stopPropagation(); replayTx(b.dataset.tx); };
   for (const tr of document.querySelectorAll('#tb tr')) tr.onclick = e => { if (e.target.tagName==='A'||!grid) return;
+    if (e.target.tagName==='BUTTON') return;
     const i = Math.floor(+tr.dataset.t)-grid.t0; follow=false; cP.timeScale().setVisibleLogicalRange({from:i-240,to:i+240}); };
 }
 function kpis(){
@@ -208,6 +215,9 @@ function kpis(){
   document.getElementById('kFillsS').innerHTML = ok.length ? `edge ${sgn(w(ed),1,' bp')} · 5 min later ${sgn(w(af),1,' bp')}` : 'none yet';
 }
 
+function replayTx(tx){ const t = trades.find(x=>x.txid===tx); if (!t) return; for (const x of trades) x._after5 = x.ok ? after5(x) : null; openReplay(t, trades); }
+cP.subscribeClick(p => { if (p.time==null) return; const t0 = p.time-CT;
+  const c = trades.filter(x=>Math.abs(x.t-t0)<=2).sort((a,b)=>Math.abs(a.t-t0)-Math.abs(b.t-t0))[0]; if (c) replayTx(c.txid); });
 // tooltip on the price pane
 const tip = document.getElementById('tip');
 cP.subscribeCrosshairMove(p => {
@@ -222,7 +232,8 @@ cP.subscribeCrosshairMove(p => {
   for (const x of near) h += `<hr><div class="r"><span class="pill ${x.dir>0?'buy':'sell'}">${x.dir>0?'BOUGHT':'SOLD'}</span><span>${Math.abs(x.hbar).toLocaleString(undefined,{maximumFractionDigits:0})} HBAR</span></div>
     <div class="r"><span class="k">at</span><span>${x.px.toFixed(5)}</span></div>
     <div class="r"><span class="k">edge vs fair</span><span>${sgn(edge(x),1,' bp')}</span></div>
-    <div class="r"><span class="k">after 5 min</span><span>${sgn(after5(x),1,' bp')}</span></div>`;
+    <div class="r"><span class="k">after 5 min</span><span>${sgn(after5(x),1,' bp')}</span></div>
+    <div class="r"><span class="k" style="color:#6cb6ff">${x.src==='chain'?'not logged (disk full)':'click to replay the decision'}</span></div>`;
   tip.innerHTML = h; tip.style.display='block';
   const box = document.getElementById('cPrice'), x = p.point.x + 16, y = p.point.y + 30;
   tip.style.left = (x + 210 > box.clientWidth ? p.point.x - 220 : x) + 'px'; tip.style.top = Math.min(y, box.clientHeight - 120) + 'px';
@@ -249,6 +260,7 @@ async function tick(){
     const cut = r.now - hours*3600; for (const k in R) { let i=0; while (i<R[k].length-1 && R[k][i+1][0] < cut) i++; if (i) R[k].splice(0,i); }
     trades = trades.filter(x => x.t >= cut);
     build(); table(); kpis();
+    if (since === 0 && location.hash.startsWith('#replay=')) { const tx = decodeURIComponent(location.hash.slice(8)); if (trades.some(x=>x.txid===tx)) replayTx(tx); }
     since = r.now - 120;
     document.getElementById('upd').textContent = 'live · ' + fmtT(r.now) + ' CT'; document.getElementById('dot').className='dot';
   } catch(e){ console.error(e); document.getElementById('upd').textContent='reconnecting…'; document.getElementById('dot').className='dot stale'; }
