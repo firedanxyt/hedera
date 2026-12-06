@@ -1,11 +1,12 @@
 // harb: live test of policy A (take the arb on the SaucerSwap V2 USDC/WHBAR 0.15% pool, exit on the opposite arb).
 //
 // Same model as the replay (hedera/lp1.py POLICY=A):
-//   Binance HBARUSDT mid proxy (mean of last buy- and sell-aggressor price, both <= 30 s old) x Coinbase USDT-USD,
-//   premium = 0.5 * (weighted median over arber buys + over arber sells) of ln(post-swap pool mid / Binance mid at cons - 0.25 s),
-//   weights sqrt(usd) * exp(-age / TAU), swaps seen >= OBS s ago, >= 3 per side, recomputed every 5 s; fair = mid * exp(premium).
-//   Take when pool price < fair*(1-m)*(1-F) (buy HBAR) or > fair*(1+m)/(1-F) (sell HBAR), sized to move the pool to that price,
-//   clipped by the inventory cap and balances, only if value at fair - gas > $0.03. One take in flight at a time.
+//
+//	Binance HBARUSDT mid proxy (mean of last buy- and sell-aggressor price, both <= 30 s old) x Coinbase USDT-USD,
+//	premium = 0.5 * (weighted median over arber buys + over arber sells) of ln(post-swap pool mid / Binance mid at cons - 0.25 s),
+//	weights sqrt(usd) * exp(-age / TAU), swaps seen >= OBS s ago, >= 3 per side, recomputed every 5 s; fair = mid * exp(premium).
+//	Take when pool price < fair*(1-m)*(1-F) (buy HBAR) or > fair*(1+m)/(1-F) (sell HBAR), sized to move the pool to that price,
+//	clipped by the inventory cap and balances, only if value at fair - gas > $0.03. One take in flight at a time.
 //
 // Pool state comes from the mirror node (4-7 s behind consensus) plus our own landed swaps. Every swap carries
 // sqrtPriceLimitX96 = the take price, so a stale view can only cause a miss (revert, gas paid), never a fill worse than the limit.
@@ -38,16 +39,17 @@ import (
 )
 
 const (
-	mirror   = "https://mainnet-public.mirrornode.hedera.com"
-	poolID   = "0.0.3964804"
-	routerID = "0.0.3949434"
-	usdcID   = "0.0.456858"
-	whbarID  = "0.0.1456986"
-	topicSw  = "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67"
-	F        = 0.0015
-	feeTier  = 1500
-	gasSwap  = 0.015 // $ per swap attempt (measured 0.21-0.34 HBAR); replay G_SWAP
-	minPi    = 0.03
+	mirror        = "https://mainnet-public.mirrornode.hedera.com"
+	poolID        = "0.0.3964804"
+	routerID      = "0.0.3949434"
+	usdcID        = "0.0.456858"
+	whbarID       = "0.0.1456986"
+	whbarHelperID = "0.0.1456985" // SaucerSwap WHBAR helper: deposit() wraps, withdraw(uint256) unwraps
+	topicSw       = "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67"
+	F             = 0.0015
+	feeTier       = 1500
+	gasSwap       = 0.015 // $ per swap attempt (measured 0.21-0.34 HBAR); replay G_SWAP
+	minPi         = 0.03
 )
 
 var (
@@ -67,7 +69,7 @@ var (
 	gasLimit = flag.Uint64("gas", 300000, "gas limit (arbers use 300000 for exactInputSingle)")
 	stopUSD  = flag.Float64("stop", 20, "live: stop sending when P&L vs start (at fair) < -stop $")
 	hb0Flag  = flag.Float64("hb0", -1, "WHBAR inventory baseline for -cap (e.g. the original start balance after a restart); -1 = balance at start")
-	feeCap   = flag.Float64("feecap", 5, "live: stop sending when fees paid today > this $")
+	feeCap   = flag.Float64("feecap", 0, "live: stop sending when fees paid since start > this $ (0 = no fee cap: the -stop P&L stop already counts fees)")
 	paperU   = flag.Float64("paper_usdc", 100, "shadow: paper USDC")
 	paperH   = flag.Float64("paper_hbar", 2000, "shadow: paper HBAR (WHBAR)")
 )
@@ -326,7 +328,7 @@ func (p *pool) fetch(fromTs string, toTs float64) []*swap {
 	var out []*swap
 	for u != "" {
 		var d struct {
-			Logs  []map[string]any `json:"logs"`
+			Logs  []map[string]any       `json:"logs"`
 			Links struct{ Next *string } `json:"links"`
 		}
 		if err := getJSON(u, &d); err != nil {
@@ -487,7 +489,7 @@ func evmLongZero(id string) []byte { // 0.0.N -> 20-byte long-zero address
 	return b
 }
 
-func word(b []byte) []byte { w := make([]byte, 32); copy(w[32-len(b):], b); return w }
+func word(b []byte) []byte      { w := make([]byte, 32); copy(w[32-len(b):], b); return w }
 func wordInt(v *big.Int) []byte { return word(v.Bytes()) }
 
 // exactInputSingle((tokenIn, tokenOut, fee, recipient, deadline, amountIn, amountOutMinimum, sqrtPriceLimitX96)) selector 0x414bf389
@@ -506,6 +508,28 @@ func exactInputSingle(tokenIn, tokenOut string, recipient []byte, deadline int64
 	return b.Bytes()
 }
 
+// multicall(bytes[]) calldata
+func multicall(calls [][]byte) []byte {
+	sel, _ := hex.DecodeString("ac9650d8")
+	var head, tail bytes.Buffer
+	off := 32 * len(calls)
+	for _, c := range calls {
+		head.Write(wordInt(big.NewInt(int64(off))))
+		tail.Write(wordInt(big.NewInt(int64(len(c)))))
+		pad := (32 - len(c)%32) % 32
+		tail.Write(c)
+		tail.Write(make([]byte, pad))
+		off += 32 + len(c) + pad
+	}
+	var b bytes.Buffer
+	b.Write(sel)
+	b.Write(wordInt(big.NewInt(32)))
+	b.Write(wordInt(big.NewInt(int64(len(calls)))))
+	b.Write(head.Bytes())
+	b.Write(tail.Bytes())
+	return b.Bytes()
+}
+
 func sqrtLimitX96(price float64) *big.Int { // pool s = sqrt(100 / price), X96
 	s := math.Sqrt(100 / price)
 	bf := new(big.Float).Mul(big.NewFloat(s), new(big.Float).SetInt(new(big.Int).Lsh(big.NewInt(1), 96)))
@@ -515,31 +539,31 @@ func sqrtLimitX96(price float64) *big.Int { // pool s = sqrt(100 / price), X96
 
 // ---------- bot ----------
 type bot struct {
-	f       *feed
-	p       *pool
-	pr      *premium
-	arbers  map[string]bool
-	live    bool
-	client  *hiero.Client
-	acct    hiero.AccountID
-	key     hiero.PrivateKey
-	mu      sync.Mutex
-	usdc    float64 // raw 1e6
-	hb      float64 // raw 1e8 (WHBAR)
-	hb0     float64
+	f        *feed
+	p        *pool
+	pr       *premium
+	arbers   map[string]bool
+	live     bool
+	client   *hiero.Client
+	acct     hiero.AccountID
+	key      hiero.PrivateKey
+	mu       sync.Mutex
+	usdc     float64 // raw 1e6
+	hb       float64 // raw 1e8 (WHBAR)
+	hb0      float64
 	inflight int     // sends not yet resolved (receipt arrives ~1.7 s after consensus, so sends are not serialized)
 	resU     float64 // USDC raw reserved as input of in-flight buys
 	resH     float64 // WHBAR raw reserved as input of in-flight sells
 	resBuy   float64 // HBAR an in-flight buy could still add to inventory (planned)
 	resSell  float64 // HBAR an in-flight sell could still remove
-	selfS   float64 // pool s right after our last landed take (live) or planned (shadow)
-	selfT   float64
-	fees    float64 // $ paid
-	pnl0    float64 // start value at fair
-	stopped string
-	nDec    int
-	recip   []byte
-	sendIDs []hiero.AccountID // send nodes in preference order (-nodes) // our account's canonical EVM address (the alias for ECDSA-alias accounts: the long-zero form reverts 282 INVALID_ALIAS_KEY)
+	selfS    float64 // pool s right after our last landed take (live) or planned (shadow)
+	selfT    float64
+	fees     float64 // $ paid
+	pnl0     float64 // start value at fair
+	stopped  string
+	nDec     int
+	recip    []byte
+	sendIDs  []hiero.AccountID // send nodes in preference order (-nodes) // our account's canonical EVM address (the alias for ECDSA-alias accounts: the long-zero form reverts 282 INVALID_ALIAS_KEY)
 }
 
 // revertReason: Hedera puts the revert data hex in ErrorMessage; decode Error(string), else return the raw text.
@@ -631,7 +655,7 @@ func (b *bot) onMid(m midPt, recv float64) {
 			}
 		}
 		s1 := math.Sqrt(100 / Pt)
-		var du, dh, plan float64 // $ for us, HBAR for us, planned raw input
+		var du, dh, plan float64        // $ for us, HBAR for us, planned raw input
 		room := *capHB - inv - b.resBuy // in-flight takes count as filled for the cap
 		if dr < 0 {
 			room = *capHB + inv - b.resSell
@@ -848,7 +872,7 @@ func (b *bot) heartbeat() {
 		if b.live && b.stopped == "" {
 			if pnl < -*stopUSD {
 				b.stopped = fmt.Sprintf("stop: P&L %.2f < -%.0f", pnl, *stopUSD)
-			} else if b.fees > *feeCap {
+			} else if *feeCap > 0 && b.fees > *feeCap {
 				b.stopped = fmt.Sprintf("fee cap: %.2f > %.0f", b.fees, *feeCap)
 			} else if _, err := os.Stat(os.Getenv("HOME") + "/harb.stop"); err == nil {
 				b.stopped = "kill file ~/harb.stop"
@@ -861,12 +885,16 @@ func (b *bot) heartbeat() {
 		emit("heartbeat", rec, fmt.Sprintf("Binance %.5f prem %+.1f bp (%d/%d) fair %.5f pool %.5f (%+.1f bp, %.1fs old) inv %+.0f takes %d pnl $%+.2f fees $%.2f %s",
 			cur.Mid, prem*1e4, b.pr.nb, b.pr.ns, fv, 100/(s*s), (100/(s*s)/fv-1)*1e4, rec["pool_age_s"], b.inv(), b.nDec, pnl, b.fees, b.stopped))
 		if b.live { // reconcile the bot's token book against the chain (mirror ~5 s behind; a take in the last ~10 s shows as a transient diff)
-			_, mu, mw := mirrorBalance(*acctStr)
+			hh, mu, mw, err := mirrorBalanceErr(*acctStr)
+			if err != nil { // a mirror hiccup must not kill the bot (this used to panic: exit code 2)
+				emit("mirror_err", map[string]any{"err": err.Error()}, "recon balance: "+err.Error())
+				continue
+			}
 			b.mu.Lock()
 			du, dw := (b.usdc-mu)/1e6, (b.hb-mw)/1e8
 			b.mu.Unlock()
-			emit("recon", map[string]any{"bot_minus_chain_usdc": du, "bot_minus_chain_whbar": dw, "chain_usdc": mu / 1e6, "chain_whbar": mw / 1e8},
-				fmt.Sprintf("bot - chain: USDC %+.6f WHBAR %+.8f", du, dw))
+			emit("recon", map[string]any{"bot_minus_chain_usdc": du, "bot_minus_chain_whbar": dw, "chain_usdc": mu / 1e6, "chain_whbar": mw / 1e8, "chain_hbar": hh},
+				fmt.Sprintf("bot - chain: USDC %+.6f WHBAR %+.8f (gas HBAR %.2f)", du, dw, hh))
 		}
 	}
 }
@@ -945,6 +973,7 @@ func run() {
 	if *hb0Flag >= 0 {
 		b.hb0 = *hb0Flag * 1e8
 	}
+
 	emit("baseline", map[string]any{"hb0": b.hb0 / 1e8, "inv": b.inv()}, fmt.Sprintf("cap baseline WHBAR %.2f, inv %+.2f HBAR", b.hb0/1e8, b.inv()))
 	go b.p.pollLoop()
 	go func() {
@@ -982,10 +1011,16 @@ func parseKey(s string) (hiero.PrivateKey, error) {
 	return hiero.PrivateKeyFromStringDer(s)
 }
 
-
-
 // mirrorBalance: HBAR (whole), USDC raw, WHBAR raw via the mirror REST API (the SDK balance query is deprecated).
 func mirrorBalance(acct string) (float64, float64, float64) {
+	h, u, w, err := mirrorBalanceErr(acct)
+	if err != nil {
+		panic(err)
+	}
+	return h, u, w
+}
+
+func mirrorBalanceErr(acct string) (float64, float64, float64, error) {
 	var a struct {
 		Balance struct {
 			Balance int64 `json:"balance"`
@@ -996,7 +1031,7 @@ func mirrorBalance(acct string) (float64, float64, float64) {
 		} `json:"balance"`
 	}
 	if err := getJSON(mirror+"/api/v1/accounts/"+acct, &a); err != nil {
-		panic(err)
+		return 0, 0, 0, err
 	}
 	var u, w float64
 	for _, t := range a.Balance.Tokens {
@@ -1006,7 +1041,7 @@ func mirrorBalance(acct string) (float64, float64, float64) {
 			w = float64(t.Balance)
 		}
 	}
-	return float64(a.Balance.Balance) / 1e8, u, w
+	return float64(a.Balance.Balance) / 1e8, u, w, nil
 }
 
 // ---------- one-time account setup (spends HBAR; run only with the user's OK) ----------
@@ -1061,7 +1096,7 @@ func setupTx(what string, amt float64) {
 		}
 		resp, err = tx.Sign(key).Execute(c)
 	case "wrap": // HBAR -> WHBAR via the WHBAR helper contract deposit()
-		wc, _ := hiero.ContractIDFromString("0.0.1456985")
+		wc, _ := hiero.ContractIDFromString(whbarHelperID)
 		sel, _ := hex.DecodeString("d0e30db0")
 		tx, e := hiero.NewContractExecuteTransaction().SetContractID(wc).SetGas(100000).SetPayableAmount(hiero.HbarFrom(amt, hiero.HbarUnits.Hbar)).
 			SetFunctionParameters(sel).FreezeWith(c)
@@ -1083,6 +1118,62 @@ func setupTx(what string, amt float64) {
 		}
 		fmt.Printf("sending %.8f HBAR %s -> %s\n", amt, acct, dest)
 		resp, err = tx.Sign(key).Execute(c)
+	case "gasbuy": // buy native HBAR (gas) with AMT USDC in ONE router multicall: exactInputSingle(USDC->WHBAR, recipient=router)
+		// + unwrapWHBAR(min, us). The router pulls USDC only from msg.sender (us) via the existing router allowance and
+		// unwraps its own WHBAR: no new allowance. Both minimums = AMT / Binance fair, so it fills at fair or better
+		// (pool fee included) or reverts. A free mirror simulation must pass before anything is sent.
+		var bk struct{ BidPrice, AskPrice string }
+		var ut struct{ Price string }
+		if err := getJSON("https://api.binance.com/api/v3/ticker/bookTicker?symbol=HBARUSDT", &bk); err != nil {
+			fmt.Println("binance price unavailable:", err)
+			os.Exit(2)
+		}
+		if err := getJSON("https://api.exchange.coinbase.com/products/USDT-USD/ticker", &ut); err != nil {
+			fmt.Println("usdt price unavailable:", err)
+			os.Exit(2)
+		}
+		bb, _ := strconv.ParseFloat(bk.BidPrice, 64)
+		ba, _ := strconv.ParseFloat(bk.AskPrice, 64)
+		u, _ := strconv.ParseFloat(ut.Price, 64)
+		fair := (bb + ba) / 2 * u
+		if !(fair > 0.01 && fair < 1) || amt <= 0 || amt > 50 {
+			fmt.Printf("refusing: fair %.6f, amount %.2f USDC (allowed 0-50)\n", fair, amt)
+			os.Exit(2)
+		}
+		inRaw := big.NewInt(int64(math.Round(amt * 1e6)))
+		minOut := big.NewInt(int64(math.Floor(amt / fair * 1e8)))
+		us := evmAddr(*acctStr)
+		swap := exactInputSingle(usdcID, whbarID, evmLongZero(routerID), time.Now().Unix()+120, inRaw, minOut, big.NewInt(0))
+		var uw bytes.Buffer
+		sel, _ := hex.DecodeString("5fb043af") // unwrapWHBAR(uint256 amountMinimum, address recipient)
+		uw.Write(sel)
+		uw.Write(wordInt(minOut))
+		uw.Write(word(us))
+		cd := multicall([][]byte{swap, uw.Bytes()})
+		fmt.Printf("gasbuy: %.2f USDC -> >= %.4f HBAR (fair %.6f USD/HBAR: Binance %s/%s x USDT %.5f), recipient 0x%x\n",
+			amt, float64(minOut.Int64())/1e8, fair, bk.BidPrice, bk.AskPrice, u, us)
+		if ok, res := ethCall(us, cd); !ok {
+			fmt.Println("free simulation FAILED, nothing sent:", res)
+			os.Exit(3)
+		}
+		if os.Getenv("GASBUY_DRY") == "1" {
+			fmt.Println("free simulation OK; GASBUY_DRY=1, nothing sent")
+			return
+		}
+		fmt.Println("free simulation OK; sending")
+		rid2, _ := hiero.ContractIDFromString(routerID)
+		tx, e := hiero.NewContractExecuteTransaction().SetContractID(rid2).SetGas(400000).SetFunctionParameters(cd).
+			SetMaxTransactionFee(hiero.HbarFrom(3, hiero.HbarUnits.Hbar)).FreezeWith(c)
+		if e != nil {
+			panic(e)
+		}
+		resp, err = tx.Sign(key).Execute(c)
+		if err == nil {
+			r, rerr := resp.SetValidateStatus(false).GetRecord(c)
+			if rerr == nil {
+				fmt.Printf("gasbuy tx %s -> %v, fee %.4f HBAR\n", resp.TransactionID.String(), r.Receipt.Status, r.TransactionFee.As(hiero.HbarUnits.Hbar))
+			}
+		}
 	case "swap": // one WHBAR -> USDC sell of AMT through the LIVE send path (bot.send), limit = last pool price - 30 bp
 		logF, _ = os.OpenFile("setup_swap.jsonl", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 		p := &pool{}
@@ -1138,7 +1229,7 @@ func setupTx(what string, amt float64) {
 		balance()
 		return
 	default:
-		fmt.Println("setup associate | approve AMT | wrap HBAR_AMT | swap WHBAR_AMT")
+		fmt.Println("setup associate | approve AMT | gasbuy USDC_AMT | wrap HBAR_AMT | swap WHBAR_AMT")
 		os.Exit(2)
 	}
 	if err != nil {

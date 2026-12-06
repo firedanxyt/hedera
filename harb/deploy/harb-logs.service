@@ -1,0 +1,9 @@
+[Unit]
+Description=harb log rotation/compression
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/home/ubuntu/harb/rotate_logs.sh
+CPUWeight=10
+IOWeight=10

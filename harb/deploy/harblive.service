@@ -1,0 +1,21 @@
+[Unit]
+Description=harb live HBAR arb (SaucerSwap V2 USDC/WHBAR), account 0.0.10976181
+After=network-online.target
+Wants=network-online.target
+# a crash loop stops after 5 starts in an hour (each start resets the -stop P&L baseline)
+StartLimitIntervalSec=3600
+StartLimitBurst=5
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/harb
+Environment=HARB_LIVE=1 HOME=/home/ubuntu
+ExecStart=/home/ubuntu/harb/run_live.sh
+# harb only exits on a crash (its stops keep the process up, not sending), so restart on failure only
+Restart=on-failure
+RestartSec=30
+MemoryMax=300M
+CPUWeight=500
+
+[Install]
+WantedBy=multi-user.target

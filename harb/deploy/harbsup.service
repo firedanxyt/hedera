@@ -1,0 +1,17 @@
+[Unit]
+Description=harb-supervisor (watch-only, dry run, rules only; see ~/harb/supervisor/.env)
+After=network-online.target harblive.service
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/harb/supervisor
+ExecStart=/home/ubuntu/opt/node22/bin/node harb-supervisor.mjs run
+StandardOutput=append:/home/ubuntu/harb/supervisor/harbsup.log
+StandardError=append:/home/ubuntu/harb/supervisor/harbsup.log
+Restart=always
+RestartSec=30
+MemoryMax=250M
+CPUWeight=20
+
+[Install]
+WantedBy=multi-user.target
