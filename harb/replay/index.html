@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>harb · 3 screens · Hedera dark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Montserrat:wght@300;400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a trading desk presenting its own record. Calm, exact, no adjectives; every number from the chain or harb's log.
+   IDEA: a three-screen briefing: the result, one decision replayed from the tape, and the supervisor's rulebook.
+   PICTURE: the pool price chasing Binance through a no-trade band, with harb's trades snapping it back.
+   COLOUR and TYPE: Hedera looks follow brand.hedera.com: black / white, Charcoal #11151D, Smoke #9B9B9D, the Ultraviolet #8259EF to Azure #0031FF gradient, Cobalt #2D84EB; Montserrat Light as the brand's stand-in for Styrene A. Green and red only for buys and sells.
+   LAYOUT: fixed 1920x1080 stage scaled to the window, 72px margins, one idea per screen, type sized for a recording. */
+body{--ui:Geist;--head:'Geist',sans-serif;--num:'Geist',sans-serif;--grad:var(--accent);--hw:600;--nw:600}
+body[data-look=hdark]{--bg:#000000;--panel:#11151D;--panel2:#1a2030;--line:#232a38;--ink:#ffffff;--muted:#9B9B9D;--dim:#686a70;--pool:#2D84EB;--fair:#8259EF;--band:rgba(130,89,239,.16);--buy:#36c98d;--sell:#f05a63;--warn:#9B9B9D;--accent:#8259EF;--grid:#14181f;--grad:linear-gradient(100deg,#8259EF 0%,#0031FF 100%);--ui:Montserrat;--head:'Montserrat',sans-serif;--num:'Montserrat',sans-serif;--hw:300;--nw:300}
+body[data-look=hlight]{--bg:#ffffff;--panel:#f4f5f8;--panel2:#e9ebf1;--line:#e3e5ea;--ink:#000000;--muted:#55575c;--dim:#9B9B9D;--pool:#0031FF;--fair:#8259EF;--band:rgba(130,89,239,.12);--buy:#0f9a63;--sell:#d93a45;--warn:#9B9B9D;--accent:#0031FF;--grid:#eef0f4;--grad:linear-gradient(100deg,#8259EF 0%,#0031FF 100%);--ui:Montserrat;--head:'Montserrat',sans-serif;--num:'Montserrat',sans-serif;--hw:300;--nw:300}
+body[data-look=dark]{--bg:#121110;--panel:#1b1a17;--panel2:#24221e;--line:#2f2c27;--ink:#f3f0e9;--muted:#a39d92;--dim:#6f6a61;--pool:#6aa6ff;--fair:#f3b23c;--band:rgba(243,178,60,.14);--buy:#3fcf8e;--sell:#ff6a5c;--warn:#f0a33a;--accent:#6aa6ff;--grid:#24221e}
+body[data-look=light]{--bg:#ffffff;--panel:#f5f5f2;--panel2:#ecebe6;--line:#e0dfd9;--ink:#141414;--muted:#5b5a55;--dim:#9b9992;--pool:#1d5bd6;--fair:#bf7a00;--band:rgba(191,122,0,.12);--buy:#0d8a58;--sell:#d2392b;--warn:#b26700;--accent:#1d5bd6;--grid:#efeee9;--head:'Newsreader',serif;--num:'Newsreader',serif}
+body[data-look=navy]{--bg:#0e1116;--panel:#141922;--panel2:#1b2230;--line:#222a35;--ink:#e6eaf0;--muted:#8792a2;--dim:#5c6672;--pool:#4c9aff;--fair:#f0b429;--band:rgba(240,180,41,.11);--buy:#2fbf71;--sell:#f0545c;--warn:#d29922;--accent:#4c9aff;--grid:#19202b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:24px/1.4 var(--ui),sans-serif;font-variant-numeric:tabular-nums;transition:background .3s}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+button,select{font:inherit;color:inherit}
+#stage{position:fixed;left:50%;top:50%;width:1920px;height:1080px;transform-origin:center;background:var(--bg);overflow:hidden}
+body[data-look=hdark] #stage::before{content:"";position:absolute;width:1400px;height:900px;right:-520px;top:-560px;background:radial-gradient(closest-side,rgba(130,89,239,.30),rgba(0,49,255,.14) 55%,transparent);pointer-events:none}
+body[data-look=hlight] #stage::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;background:var(--grad)}
+body[data-look^=h] .card,body[data-look^=h] .node{border-radius:20px}
+body[data-look^=h] .lane.fix{border-top-color:var(--fair)}body[data-look^=h] .lane.go{border-top-color:var(--pool)}
+body[data-look^=h] .node .no{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hedera{font-size:17px;color:var(--muted);border:1px solid var(--line);border-radius:30px;padding:6px 14px;margin-left:16px;display:none}
+body[data-look^=h] .hedera{display:inline-block}
+.disc{display:none;color:var(--dim);font-size:15px;margin-top:18px}body[data-look^=h] .disc{display:block}
+.bar{height:96px;padding:0 72px;display:flex;align-items:center;gap:28px;border-bottom:1px solid var(--line)}
+.brand{font:600 36px/1 var(--ui),sans-serif;letter-spacing:-.5px}.brand small{font:500 20px var(--ui),sans-serif;color:var(--muted);margin-left:14px;letter-spacing:0}
+.tabs{margin-left:auto;display:flex;gap:6px}
+.tabs button{background:none;border:0;padding:12px 18px;font-size:21px;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;border-radius:0}
+.tabs button b{font-weight:600;margin-right:8px;color:var(--dim)}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--accent);border-image:var(--grad) 1}.tabs button.on b{color:var(--accent)}
+.acct{font-size:19px;color:var(--muted)}
+body[data-mode=single] .tabs{display:none}body[data-mode=single] .acct{margin-left:auto}
+.scr{position:absolute;inset:96px 0 0 0;padding:52px 72px 44px;opacity:0;visibility:hidden;transform:translateY(14px);transition:opacity .35s ease,transform .35s ease,visibility .35s}
+.scr.on{opacity:1;visibility:visible;transform:none}
+h1{font:var(--hw) 64px/1.08 var(--head);letter-spacing:-1.2px;margin:0;text-wrap:balance}
+h2{font:var(--hw) 42px/1.1 var(--head);letter-spacing:-.6px;margin:0}
+.sub{color:var(--muted);font-size:23px;margin:14px 0 0;text-wrap:pretty}
+.pos{color:var(--buy)}.neg{color:var(--sell)}.mut{color:var(--muted)}
+/* 01 Results */
+#s1{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:88px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:44px 40px;margin-top:52px}
+.stat .v{font:var(--nw) 82px/1 var(--num);letter-spacing:-2px;white-space:nowrap}.stat .l{color:var(--muted);font-size:22px;margin-top:10px}
+.drain{margin-top:52px;padding:22px 26px;border-radius:14px;background:var(--panel);border:1px solid var(--line);font-size:21px;line-height:1.45;color:var(--muted)}
+.drain b{color:var(--ink);font-weight:600}
+.blk h3{font:600 26px/1.2 var(--ui),sans-serif;margin:0 0 18px;letter-spacing:-.2px}
+.split{display:flex;height:96px;border-radius:12px;overflow:hidden}
+.split div{display:flex;flex-direction:column;justify-content:center;padding:0 22px;font-size:20px;color:#fff;font-weight:500}
+.split div b{font:var(--nw) 38px/1.1 var(--num)}
+.sp1{background:color-mix(in oklch,var(--fair) 78%,#000)}.sp2{background:color-mix(in oklch,var(--buy) 80%,#000)}
+body[data-look^=h] .sp1{background:#3a3d45}body[data-look=hlight] .sp1{background:#9B9B9D}body[data-look^=h] .sp2{background:var(--grad)}
+.span{display:flex;justify-content:space-between;gap:28px;color:var(--muted);font-size:19px;margin-top:12px}.span b{color:var(--ink);font-weight:600}
+.runs{margin-top:54px}
+.run{display:grid;grid-template-columns:210px minmax(0,1fr) 170px 110px;align-items:center;gap:18px;padding:11px 0;border-top:1px solid var(--line);font-size:20px}
+.run .t{color:var(--muted)}.run .t b{color:var(--ink);font-weight:500;display:block;font-size:21px}
+.run .bar2{height:22px;border-radius:5px;background:var(--buy);min-width:3px}
+.run .p{text-align:right;font-weight:600;font-size:23px;white-space:nowrap}.run .n{text-align:right;color:var(--muted)}
+.run.hl .t b::after{content:"  replayed next";color:var(--accent);font-size:17px;font-weight:500}
+.runs .foot{color:var(--dim);font-size:17px;margin-top:12px}
+/* 02 Replay */
+#s2{display:flex;flex-direction:column;gap:22px}
+.rbar{display:none;gap:44px;align-items:baseline;padding:14px 22px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:20px;color:var(--muted)}
+.rbar b{font:var(--nw) 32px var(--num);color:var(--ink);margin-right:8px}
+body[data-mode=single] .rbar{display:flex}
+.r2top{display:flex;align-items:flex-end;gap:24px}
+.ctl{margin-left:auto;display:flex;align-items:center;gap:10px}
+.b{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:21px;cursor:pointer;white-space:nowrap;transition:background .15s,transform .1s}
+.b:hover{background:var(--panel2)}.b:active{transform:scale(.97)}.b:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.b.pri{background:var(--grad);border-color:transparent;color:#fff}
+select.b{padding:12px 14px;max-width:280px}
+#s2 .sub{font-size:20px;margin-top:8px;white-space:nowrap}
+body[data-mode=single] #s2{gap:14px;padding-top:30px}body[data-mode=single] #fD{height:118px}body[data-mode=single] .card{padding:20px 26px}body[data-mode=single] .row{padding:9px 0}body[data-mode=single] .verdict{margin-top:10px}
+.clock{font:var(--nw) 36px var(--num);margin-left:18px;min-width:210px;text-align:right}
+.r2main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 600px;gap:36px;min-height:0}
+.tape{display:flex;flex-direction:column;min-height:0}
+.lg{display:flex;gap:26px;font-size:19px;color:var(--muted);margin-bottom:8px;align-items:center}
+.lg i{display:inline-block;width:22px;height:4px;border-radius:2px;margin-right:8px;vertical-align:middle}
+.lg .cnt{margin-left:auto;color:var(--dim)}.lg .cnt b{color:var(--ink);font-weight:600}
+.fig{position:relative}.fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#fP{flex:1;min-height:200px}#fD{height:150px;margin-top:6px}#fS{height:44px;margin-top:10px;cursor:pointer}
+.side{display:flex;flex-direction:column;gap:16px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px 28px;flex:1;display:flex;flex-direction:column}
+.ch{font-size:19px;color:var(--muted);display:flex;justify-content:space-between}
+.verdict{font:var(--hw) 50px/1 var(--head);letter-spacing:-.5px;margin:16px 0 6px}
+.vsub{font-size:21px;color:var(--muted)}
+.rows{margin-top:18px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;padding:12px 0;border-top:1px solid var(--line)}
+.row .k{font-size:20px;color:var(--muted)}.row .v{font:500 30px/1.1 var(--num);text-align:right;grid-row:span 2;align-self:center}
+.row .w{font-size:17px;color:var(--dim)}
+.res{margin-top:auto;padding-top:18px;border-top:1px solid var(--line)}
+.res .big{font:500 30px/1.15 var(--num)}body[data-look^=h] .res .big{font-size:27px}.res .s{font-size:19px;color:var(--muted);margin-top:8px}
+.pop{animation:pop .35s ease}@keyframes pop{from{opacity:.2;transform:translateY(6px)}to{opacity:1;transform:none}}
+.supc{font-size:18px;color:var(--muted);padding:0 6px}.supc i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--buy);margin-right:10px}
+.supc.bad i{background:var(--sell)}
+/* 03 Supervisor */
+#s3{display:flex;flex-direction:column}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:34px;margin-top:48px;position:relative}
+.node{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px 24px 26px;position:relative;min-height:250px}
+.node:not(:last-child)::after{content:"";position:absolute;right:-28px;top:50%;width:22px;height:22px;border-top:3px solid var(--dim);border-right:3px solid var(--dim);transform:translateY(-50%) rotate(45deg)}
+.node .no{font:600 20px var(--num);color:var(--accent)}.node h4{font:500 28px/1.15 var(--head);margin:10px 0 12px;letter-spacing:-.3px}
+.node p{margin:0;font-size:19px;color:var(--muted);line-height:1.45}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.chip{border:1px solid var(--line);border-radius:30px;padding:4px 14px;font-size:18px;background:var(--panel2)}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:40px}
+.lane{border-top:3px solid var(--line);padding-top:20px}.lane.go{border-top-color:var(--buy)}.lane.fix{border-top-color:var(--warn)}
+.lane h4{font:500 26px var(--head);margin:0 0 12px}
+.lane ol{margin:0;padding-left:28px;font-size:21px;line-height:1.5}.lane li::marker{color:var(--dim)}
+.facts{margin-top:auto;display:flex;gap:56px;font-size:20px;color:var(--muted);padding-top:24px;border-top:1px solid var(--line)}.facts b{color:var(--ink);font:var(--nw) 34px var(--num);display:block}
+/* tweaks */
+#twkB{position:fixed;right:14px;bottom:14px;z-index:20;opacity:0;transition:opacity .2s;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:15px Geist,sans-serif;cursor:pointer}
+#twkB:hover,#twkB:focus-visible{opacity:1}
+#twk{position:fixed;right:14px;bottom:60px;z-index:21;width:330px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px 18px;font:15px/1.4 Geist,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.35);display:none}
+#twk.on{display:block}#twk h5{margin:0 0 10px;font-size:16px}
+#twk .g{margin:12px 0 0}#twk .g>span{display:block;color:var(--muted);font-size:13px;margin-bottom:6px}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}.seg button{flex:1;background:none;border:0;padding:8px 6px;font-size:13.5px;cursor:pointer;color:var(--muted)}
+.seg button.on{background:var(--panel2);color:var(--ink);font-weight:600}
+#twk select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px;font-size:14px}
+#twk label{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:8px;cursor:pointer}
+#twk .k{color:var(--dim);font-size:12.5px;margin-top:12px}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--muted);font:20px Geist,sans-serif;z-index:30}
+@media(prefers-reduced-motion:reduce){.scr,.pop{transition:none;animation:none}}
+</style></head>
+<body data-look="hdark" data-mode="deck" data-lock='{"look":"hdark","mode":"deck"}'>
+<div id="load">Loading harb's decision log…</div>
+<div id="stage">
+  <header class="bar">
+    <div class="brand">harb<small>trading agent on Hedera</small></div>
+    <nav class="tabs" aria-label="Screens"><button data-s="1"><b>01</b>Results</button><button data-s="2"><b>02</b>Replay</button><button data-s="3"><b>03</b>Supervisor</button></nav>
+    <div class="acct">mainnet · account 0.0.10976181<span class="hedera">Built on Hedera</span></div>
+  </header>
+
+  <section class="scr" id="s1" data-screen-label="01 Results">
+    <div>
+      <h1>harb made $133 more than just holding the HBAR.</h1>
+      <p class="sub">Hedera mainnet, Dec 4 to 6, 2026. Chain balances at 12:11 AM CT on Dec 6, just before the drain, with HBAR at Binance's $0.04862.</p>
+      <div class="stats">
+        <div class="stat"><div class="v">$1,363.50</div><div class="l">account value</div></div>
+        <div class="stat"><div class="v pos">+$225</div><div class="l">vs $1,138.71 deposited</div></div>
+        <div class="stat"><div class="v">645</div><div class="l">trades in 5 runs</div></div>
+        <div class="stat"><div class="v">$5.72</div><div class="l">gas, all 645 trades</div></div>
+      </div>
+      <div class="drain"><b>Then the drain.</b> At 12:11 AM CT on Dec 6, a token approval to SaucerSwap's WHBAR helper let another account unwrap all 22,536 WHBAR ($1,095.70) in one transaction. That was a setup mistake, not a trading loss. The approval was revoked at 12:17 AM, and harb resumed at 1:05 AM on the USDC left.</div>
+    </div>
+    <div>
+      <div class="blk"><h3>Where the +$225 came from</h3>
+        <div class="split"><div class="sp1" style="flex:91.99"><b>+$92</b>HBAR's price rose</div><div class="sp2" style="flex:132.80"><b>+$133</b>harb's trading</div></div>
+        <div class="span"><span><b>$1,138.71</b> deposited (25,313 HBAR)</span><span>held untouched: <b>$1,230.70</b></span><span>account: <b>$1,363.50</b></span></div>
+      </div>
+      <div class="blk runs"><h3>harb's own P&amp;L for each run</h3><div id="runs"></div>
+        <div class="foot">harb's estimate per run adds to about +$217, close to the chain's +$225. Times are US Central.</div>
+        <div class="disc">harb is an independent project. It is not affiliated with, sponsored by, or endorsed by Hedera Hashgraph, LLC.</div></div>
+    </div>
+  </section>
+
+  <section class="scr" id="s2" data-screen-label="02 Replay">
+    <div class="rbar"><span><b>$1,363.50</b>account value</span><span><b class="pos">+$133</b>vs just holding</span><span><b>+$225</b>vs deposits</span><span><b>645</b>trades</span><span class="mut">before the Dec 6 drain</span></div>
+    <div class="r2top">
+      <div><h2>What harb saw</h2><p class="sub" id="src">Replay of harb's own decision log</p></div>
+      <div class="ctl"><select class="b" id="tsel" aria-label="Go to trade"></select><button class="b" id="bPrev" title="Previous trade (←)">◀ Trade</button><button class="b" id="bPlay" title="Play / pause (Space)">Play</button><button class="b pri" id="bNext" title="Next trade (→)">Next trade ▶</button><span class="clock" id="clk">–</span></div>
+    </div>
+    <div class="r2main">
+      <div class="tape">
+        <div class="lg"><span><i style="background:var(--pool)"></i>SaucerSwap pool</span><span><i style="background:var(--fair)"></i>Fair value from Binance</span><span><i style="background:var(--band);height:14px"></i>No-trade band</span><span class="cnt" id="cnt"></span></div>
+        <div class="fig" id="fP"><canvas id="cP"></canvas></div>
+        <div class="fig" id="fD"><canvas id="cD"></canvas></div>
+        <div class="fig" id="fS" title="Whole session: click to jump"><canvas id="cS"></canvas></div>
+      </div>
+      <div class="side"><div class="card" id="dec"></div><div class="supc" id="supc"></div></div>
+    </div>
+  </section>
+
+  <section class="scr" id="s3" data-screen-label="03 Supervisor">
+    <h1>An LLM handles what a 200 ms trading loop can't.</h1>
+    <p class="sub">harb trades by rules because it has to land in about 200 milliseconds. A supervisor reads harb's log and makes the judgment calls, but only from options the chain allows.</p>
+    <div class="flow">
+      <div class="node"><div class="no">1</div><h4>Read harb's log</h4><p>Every decision, trade, heartbeat and balance check, as harb writes it.</p></div>
+      <div class="node"><div class="no">2</div><h4>Run the checks</h4><p>harb alive · Binance and pool feeds moving · books match the chain · failures that aren't price-limit misses · allowance on chain</p></div>
+      <div class="node"><div class="no">3</div><h4>Unlock actions</h4><div class="chips"><span class="chip">continue</span><span class="chip">reapprove</span><span class="chip">restart</span><span class="chip">stop</span></div><p style="margin-top:12px">Each unlocks only when a check calls for it.</p></div>
+      <div class="node"><div class="no">4</div><h4>LLM picks one</h4><p>Only when more than one is unlocked. Anything it says that isn't on the list becomes "continue".</p></div>
+      <div class="node"><div class="no">5</div><h4>Act and log it</h4><p>Decision, action and cost go to an HCS topic. Each model call is paid over x402 from harb's own account.</p></div>
+    </div>
+    <div class="lanes">
+      <div class="lane go"><h4>A normal hour (the log on screen 02)</h4><ol><li>All checks pass. Price-limit misses are normal.</li><li>Only "continue" is unlocked, so there's nothing to decide.</li><li>No model call, no cost. One hourly review goes to HCS.</li></ol></div>
+      <div class="lane fix"><h4>Dec 4, 6:04 PM CT: the allowance ran out</h4><ol><li>What happened: 38 trades reverted and harb sat idle about 40 minutes until we fixed it by hand.</li><li>With the supervisor: allowance low and harb stopped, so "reapprove" and "restart" unlock.</li><li>The LLM picks reapprove and restart. Trading is back in minutes.</li></ol></div>
+    </div>
+    <div class="facts"><span><b>about $0.13 a day</b>about 25 model calls and 55 HCS messages</span><span><b>never</b>touches margin or the inventory cap</span><span><b>−$66</b>what an LLM adjusting the cap cost in our 11-day replay</span></div>
+  </section>
+</div>
+
+<button id="twkB" title="Tweaks (T)">Tweaks</button>
+<aside id="twk" aria-label="Tweaks">
+  <h5>Tweaks</h5>
+  
+  
+  <div class="g"><span>Replay speed</span><select id="tSpd"><option value="1">1× real time</option><option value="2">2×</option><option value="5">5×</option></select>
+    <label><input type="checkbox" id="tPot" checked> Pause after each trade</label></div>
+  <div class="g"><span>Replay a newer harb.jsonl (stays in this browser)</span><input type="file" id="tFile" accept=".jsonl,.json,.txt,.log"><div class="k" id="tNote"></div></div>
+  <div class="k">Keys: 1 2 3 screens · ← → trades on the replay, screens elsewhere · Space play · T tweaks</div>
+</aside>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const FEE=0.0015;let MARGIN=0.0006,CAP=10000;
+const UP=()=>(1+MARGIN)/(1-FEE),LO=()=>(1-MARGIN)*(1-FEE);
+const TZ='America/Chicago';
+const fT=(t,s=true)=>new Date(t*1000).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit',second:s?'2-digit':undefined});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const n=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const usd=(x,d=2)=>(x<0?'−$':'$')+n(Math.abs(x),d);
+const sgn=(x,d=2)=>(x>0?'+':x<0?'−':'')+n(Math.abs(x),d);
+const px=x=>'$'+Number(x).toFixed(6);
+const hsTx=s=>s&&typeof s.cons_ns==='string'&&s.cons_ns.length>=19?`https://hashscan.io/mainnet/transaction/${s.cons_ns.slice(0,10)}.${s.cons_ns.slice(10,19)}`:null;
+const bigToStr=txt=>txt.replace(/"(t_ns|send_ns|cons_ns|receipt_ns|precheck_ns)":(\d{16,})/g,'"$1":"$2"');
+
+/* ---------- view state ---------- */
+let V={screen:1,mode:'deck',look:'dark',speed:1,pot:true};
+try{Object.assign(V,JSON.parse(localStorage.getItem('harbView')||'{}'));}catch(_){}
+const LOCK=JSON.parse(document.body.dataset.lock||'null');if(LOCK)Object.assign(V,LOCK);
+const save=()=>{try{localStorage.setItem('harbView',JSON.stringify(V));}catch(_){}};
+let SCALE=1,COL={},FONT='Geist';
+function readCols(){const cs=getComputedStyle(document.body);for(const k of ['pool','fair','band','buy','sell','warn','ink','muted','dim','line','grid','panel','bg'])COL[k]=cs.getPropertyValue('--'+k).trim();COL.bgc=COL.bg;FONT=cs.getPropertyValue('--ui').trim()||'Geist';}
+function apply(){
+  document.body.dataset.look=V.look;document.body.dataset.mode=V.mode;
+  const scr=V.mode==='single'?2:V.screen;
+  for(const s of document.querySelectorAll('.scr'))s.classList.toggle('on',s.id==='s'+scr);
+  for(const b of document.querySelectorAll('.tabs button'))b.classList.toggle('on',+b.dataset.s===scr);
+  for(const b of document.querySelectorAll('#tMode button'))b.classList.toggle('on',b.dataset.v===V.mode);
+  for(const b of document.querySelectorAll('#tLook button'))b.classList.toggle('on',b.dataset.v===V.look);
+  $('tSpd').value=String(V.speed);$('tPot').checked=V.pot;
+  readCols();lastKey='';save();requestAnimationFrame(()=>draw());
+}
+function fit(){SCALE=Math.min(innerWidth/1920,innerHeight/1080);$('stage').style.transform=`translate(-50%,-50%) scale(${SCALE})`;draw();}
+const onReplay=()=>V.mode==='single'||V.screen===2;
+
+/* ---------- results: per-run P&L (harb's own estimates) ---------- */
+const RUNS=[['Dec 4','6:36 PM',2,0.30,0.02],['Dec 4','6:50 PM',56,3.41,0.58],['Dec 5','2:34 AM',194,31.59,1.86],['Dec 5','11:19 AM',131,139.96,1.40],['Dec 5','4:59 PM',262,42,1.86,1]];
+$('runs').innerHTML=RUNS.map(r=>`<div class="run ${r[5]?'hl':''}"><span class="t"><b>${r[0]}, ${r[1]}</b>${n(r[2])} trades</span><span><div class="bar2" style="width:${Math.max(.5,r[3]/139.96*100)}%"></div></span><span class="p pos">${r[5]?'about ':''}+$${r[3]<10?r[3].toFixed(2):n(r[3],r[3]%1?2:0)}</span><span class="n">gas $${r[4].toFixed(2)}</span></div>`).join('');
+
+/* ---------- replay data ---------- */
+let EV=[],DEC=[],TAK=[],T0=0,T1=1,T=0,playing=false,ip=0,S=null,lastKey='',stopAt=null,focus=null,STOPS=[],PP=[],FP=[],GP=[];
+function build(recs){
+  EV=[];DEC=[];TAK=[];const sentBy={};
+  for(const r of recs){if(!r||typeof r.kind!=='string'||!r.t_ns)continue;const e=Object.assign({},r,{t:Number(r.t_ns)/1e9});
+    if(e.kind==='start'){if(e.cap)CAP=+e.cap;if(e.m_bp!=null)MARGIN=+e.m_bp/1e4;}
+    if(e.kind==='sent'&&e.t_ex!=null)sentBy[(+e.t_ex).toFixed(3)+'|'+e.dir]=e;
+    if(['decision','sent','heartbeat','recon'].includes(e.kind))EV.push(e);}
+  EV.sort((a,b)=>a.t-b.t);
+  for(const e of EV)if(e.kind==='decision'){e.i=DEC.length;DEC.push(e);if(e.action==='take'){e.sent=sentBy[(+e.t_ex).toFixed(3)+'|'+e.dir]||null;e.no=TAK.length+1;TAK.push(e);}}
+  T0=EV.length?EV[0].t:0;T1=EV.length?EV[EV.length-1].t:1;
+  STOPS=TAK.map(k=>({k,t:(k.sent?k.sent.t:k.t+1)+.4}));
+  PP=[];FP=[];GP=[];
+  for(const e of EV){
+    if(e.kind==='decision'){PP.push([e.t,e.P_seen]);FP.push([e.t,e.fair]);GP.push([e.t,e.dev_bp]);}
+    if(e.kind==='heartbeat'&&e.pool&&e.fair){PP.push([e.t,e.pool]);FP.push([e.t,e.fair]);GP.push([e.t,(e.pool/e.fair-1)*1e4]);}
+    if(e.kind==='sent'&&e.status==='SUCCESS'&&e.Pt&&e.cons_ns){const tc=Number(e.cons_ns)/1e9;PP.push([tc,e.Pt]);if(e.fair){FP.push([tc,e.fair]);GP.push([tc,(e.Pt/e.fair-1)*1e4]);}}
+  }
+  for(const a of [PP,FP,GP])a.sort((x,y)=>x[0]-y[0]);
+  const d0=new Date(T0*1000).toLocaleDateString('en-US',{timeZone:TZ,month:'short',day:'numeric'});
+  $('src').textContent=`harb's own decision log · ${d0}, ${fT(T0,false)} to ${fT(T1,false)} CT · real speed`;
+  $('tsel').innerHTML='<option value="">Go to trade…</option>'+TAK.map(k=>{const s=k.sent,miss=s&&s.status!=='SUCCESS';return `<option value="${k.no}">#${k.no} · ${k.dir>0?'buy':'sell'} · ${fT(k.t,false)}${miss?' · missed':''}</option>`;}).join('');
+  S=null;focus=null;seek(T0);
+}
+function reset(){S={dec:0,fills:0,blk:0,spl:0,other:0,rs:0,lastD:null,hb:null,hbs:[],inv:null};ip=0;}
+function step1(e){
+  if(e.kind==='decision'){S.dec++;S.lastD=e;S.inv=e.inv;if(e.action!=='take')S.blk++;}
+  else if(e.kind==='sent'){const ok=e.status==='SUCCESS'&&(e.d_usdc_raw||e.d_whbar_raw);if(ok)S.fills++;else if(e.status&&e.status!=='SUCCESS'){e.revert==='SPL'?S.spl++:S.other++;}else if(e.err)S.other++;}
+  else if(e.kind==='heartbeat'){S.hb=e;S.hbs.push(e);if(S.hbs.length>10)S.hbs.shift();S.inv=e.inv;}
+  else if(e.kind==='recon'){const off=Math.abs(e.bot_minus_chain_usdc)>1||Math.abs(e.bot_minus_chain_whbar)>20;S.rs=off?S.rs+1:0;}
+}
+function seek(t){T=Math.max(T0,Math.min(T1,t));if(!S||(ip>0&&EV[ip-1].t>T))reset();while(ip<EV.length&&EV[ip].t<=T)step1(EV[ip++]);draw();}
+function loop(){let last=performance.now();const f=now=>{if(!playing)return;const dt=Math.min(.25,(now-last)/1000);last=now;let nt=T+dt*V.speed;
+  if(stopAt!=null&&nt>=stopAt){nt=stopAt;stopAt=null;setPlay(false);}
+  else if(stopAt==null&&V.pot){const st=STOPS.find(x=>x.t>T&&x.t<=nt);if(st){nt=st.t;focus=st.k;setPlay(false);}}
+  if(nt>=T1){nt=T1;setPlay(false);}seek(nt);if(playing)requestAnimationFrame(f);};requestAnimationFrame(f);}
+function setPlay(p){playing=p;$('bPlay').textContent=p?'Pause':'Play';if(!p&&V._restore!=null){V.speed=V._restore;V._restore=null;}if(p)loop();}
+function playTrade(k){if(!k)return;setPlay(false);focus=k;seek(k.t-3);stopAt=(k.sent?k.sent.t:k.t+1)+.4;V._restore=V.speed;V.speed=1;setPlay(true);$('tsel').value=String(k.no);}
+function goTrade(dir){const cur=focus&&Math.abs(T-focus.t)<8?focus.no:0;
+  playTrade(dir>0?(cur?TAK[cur]:TAK.find(d=>d.t>T+.01)):(cur?TAK[cur-2]:[...TAK].reverse().find(d=>d.t<T-.01)));}
+
+/* ---------- drawing ---------- */
+function ctx(id){const c=$(id),w=c.offsetWidth,h=c.offsetHeight,r=(devicePixelRatio||1)*SCALE;
+  if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r);}
+  const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);return [g,w,h];}
+const WIN=240,L=96,R=16;
+function slice(a,t0,t1){let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;if(a[m][0]<t0)lo=m+1;else hi=m;}const o=[];if(lo>0)o.push(a[lo-1]);for(let i=lo;i<a.length&&a[i][0]<=t1;i++)o.push(a[i]);return o;}
+function line(g,pts,X,Y,col,w,stepped,gap=25){g.strokeStyle=col;g.lineWidth=w;g.lineJoin='round';g.beginPath();let p=null;
+  for(const q of pts){const x=X(q[0]),y=Y(q[1]);if(!p)g.moveTo(x,y);else if(q[0]-p[0]>gap){g.stroke();g.setLineDash([4,6]);g.beginPath();g.moveTo(X(p[0]),Y(p[1]));if(stepped)g.lineTo(x,Y(p[1]));g.lineTo(x,y);g.stroke();g.setLineDash([]);g.beginPath();g.moveTo(x,y);}else{if(stepped)g.lineTo(x,Y(p[1]));g.lineTo(x,y);}p=q;}g.stroke();}
+function nice(a,b,k){const s=(b-a)/k,p=10**Math.floor(Math.log10(s)),m=s/p,st=(m<1.5?1:m<3.5?2:m<7.5?5:10)*p;const o=[];for(let v=Math.ceil(a/st)*st;v<=b+1e-12;v+=st)o.push(+v.toFixed(10));return o;}
+function drawPrice(){
+  const [g,W,H]=ctx('cP');const Tp=12,B=34,ta=T-WIN,tb=T+WIN*.05;
+  const pp=slice(PP,ta,T),fp=slice(FP,ta,T);
+  let vals=[...pp.map(p=>p[1]),...fp.map(p=>p[1]*UP()),...fp.map(p=>p[1]*LO())];if(!vals.length)vals=[.05,.0501];
+  let y0=Math.min(...vals),y1=Math.max(...vals);const pad=(y1-y0)*.14||y0*.001;y0-=pad;y1+=pad;
+  const X=t=>L+(t-ta)/(tb-ta)*(W-L-R),Y=v=>Tp+(1-(v-y0)/(y1-y0))*(H-Tp-B);
+  g.font=`17px ${FONT},sans-serif`;g.fillStyle=COL.dim;g.strokeStyle=COL.grid;g.lineWidth=1;
+  for(const v of nice(y0,y1,4)){const y=Y(v);g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.textAlign='right';g.fillText('$'+v.toFixed(4),L-12,y+6);}
+  g.textAlign='center';for(let t=Math.ceil(ta/60)*60;t<=tb;t+=60)g.fillText(fT(t,false),X(t),H-6);
+  g.save();g.beginPath();g.rect(L,0,W-L-R,H-B+4);g.clip();
+  if(fp.length>1){g.fillStyle=COL.band;g.beginPath();fp.forEach((p,i)=>{const x=X(p[0]),y=Y(p[1]*UP());i?g.lineTo(x,y):g.moveTo(x,y);});for(let i=fp.length-1;i>=0;i--)g.lineTo(X(fp[i][0]),Y(fp[i][1]*LO()));g.closePath();g.fill();}
+  line(g,fp,X,Y,COL.fair,3,false);line(g,pp,X,Y,COL.pool,3.4,true);
+  let lx=1e9;for(let i=S.lastD?S.lastD.i:-1;i>=0;i--){const d=DEC[i];if(d.t<ta)break;const x=X(d.t),y=Y(d.P_seen);
+    if(d.action==='take'){const c=d.dir>0?COL.buy:COL.sell,s=11;g.fillStyle=c;g.beginPath();if(d.dir>0){g.moveTo(x,y-s);g.lineTo(x+s,y+s*.85);g.lineTo(x-s,y+s*.85);}else{g.moveTo(x,y+s);g.lineTo(x+s,y-s*.85);g.lineTo(x-s,y-s*.85);}g.fill();
+      if(lx-x>34){g.fillStyle=COL.ink;g.font=`600 18px ${FONT},sans-serif`;g.textAlign='left';g.fillText('#'+d.no,x+14,d.dir>0?y+22:y-12);lx=x;}
+      const s2=d.sent;if(s2&&s2.t<=T&&s2.fill_px){g.strokeStyle=c;g.lineWidth=3;g.beginPath();g.arc(X(Number(s2.cons_ns)/1e9),Y(s2.fill_px),7,0,7);g.stroke();}}
+    else{g.strokeStyle=COL.warn;g.globalAlpha=.7;g.lineWidth=2;g.beginPath();g.arc(x,y,4.5,0,7);g.stroke();g.globalAlpha=1;}}
+  g.restore();const xh=X(T);g.strokeStyle=COL.muted;g.setLineDash([3,5]);g.beginPath();g.moveTo(xh,Tp);g.lineTo(xh,H-B);g.stroke();g.setLineDash([]);
+}
+function drawGap(){
+  const [g,W,H]=ctx('cD');const Tp=8,B=8,ta=T-WIN,tb=T+WIN*.05,gp=slice(GP,ta,T),up=(UP()-1)*1e4,lo=(LO()-1)*1e4;
+  const m=Math.max(50,...gp.map(p=>Math.min(120,Math.abs(p[1]))))*1.1;
+  const X=t=>L+(t-ta)/(tb-ta)*(W-L-R),Y=v=>Tp+(1-(Math.max(-m,Math.min(m,v))+m)/(2*m))*(H-Tp-B);
+  g.fillStyle=COL.panel;g.fillRect(L,Tp,W-L-R,H-Tp-B);g.fillStyle=COL.band;g.fillRect(L,Y(up),W-L-R,Y(lo)-Y(up));
+  g.font=`16px ${FONT},sans-serif`;g.fillStyle=COL.dim;g.textAlign='right';g.fillText('+21 bp',L-12,Y(up)+5);g.fillText('−21 bp',L-12,Y(lo)+5);
+  const pill=(t,y,c)=>{g.font=`600 15px ${FONT},sans-serif`;const w=g.measureText(t).width+18,x=W-R-w-8;g.fillStyle=COL.bgc;g.globalAlpha=.85;g.beginPath();g.roundRect(x,y-15,w,22,11);g.fill();g.globalAlpha=1;g.fillStyle=c;g.textAlign='left';g.fillText(t,x+9,y+1);};
+  g.save();g.beginPath();g.rect(L,0,W-L-R,H);g.clip();line(g,gp,X,Y,COL.pool,2.6,true);
+  for(let i=S.lastD?S.lastD.i:-1;i>=0;i--){const d=DEC[i];if(d.t<ta)break;if(d.action==='take'){g.fillStyle=d.dir>0?COL.buy:COL.sell;g.beginPath();g.arc(X(d.t),Y(d.dev_bp),6.5,0,7);g.fill();}}
+  g.restore();pill('pool too rich → sell HBAR',Tp+18,COL.sell);pill('pool too cheap → buy HBAR',H-B-10,COL.buy);const xh=X(T);g.strokeStyle=COL.muted;g.setLineDash([3,5]);g.beginPath();g.moveTo(xh,Tp);g.lineTo(xh,H-B);g.stroke();g.setLineDash([]);
+}
+function drawStrip(){
+  const [g,W,H]=ctx('cS');const X=t=>L+(t-T0)/(T1-T0||1)*(W-L-R);
+  g.fillStyle=COL.panel;g.fillRect(L,0,W-L-R,H);g.fillStyle=COL.warn;g.globalAlpha=.35;for(const d of DEC)if(d.action!=='take')g.fillRect(X(d.t),H-10,1.2,6);g.globalAlpha=1;
+  for(const d of TAK){g.fillStyle=d.dir>0?COL.buy:COL.sell;g.fillRect(X(d.t)-2,6,4,H-20);}
+  g.fillStyle=COL.pool;g.globalAlpha=.15;g.fillRect(X(T-WIN),0,X(T)-X(T-WIN),H);g.globalAlpha=1;g.fillStyle=COL.ink;g.fillRect(X(T)-1.5,0,3,H);
+  g.font=`16px ${FONT},sans-serif`;g.fillStyle=COL.dim;g.textAlign='right';g.fillText('session',L-12,H/2+6);
+}
+
+/* ---------- decision card ---------- */
+function cardFor(){
+  const f=focus&&T>=focus.t-.001&&T<=(focus.sent?focus.sent.t:focus.t)+6?focus:null;
+  const d=f||S.lastD,fresh=d&&(f||T-d.t<=2.5);
+  if(!fresh){
+    const pp=slice(PP,T-90,T),fp=slice(FP,T-90,T),p=pp.length?pp[pp.length-1][1]:null,fv=fp.length?fp[fp.length-1][1]:null,gap=p&&fv?(p/fv-1)*1e4:null;
+    return {key:'w'+(S.hb?S.hb.t:0)+(S.inv|0),html:`<div class="ch"><span>Checking every Binance tick</span><span>${fT(T)}</span></div>
+      <div class="verdict mut">Watching</div><div class="vsub">The pool is inside the band. A trade would only pay the 0.15% fee.</div>
+      <div class="rows"><div class="row"><span class="k">Fair value</span><span class="v">${fv?px(fv):'–'}</span><span class="w">from Binance</span></div>
+      <div class="row"><span class="k">Pool price</span><span class="v">${p?px(p):'–'}</span><span class="w">SaucerSwap</span></div>
+      <div class="row"><span class="k">Gap</span><span class="v">${gap!=null?sgn(gap,1)+' bp':'–'}</span><span class="w">trades only past ±21 bp</span></div>
+      <div class="row"><span class="k">Inventory</span><span class="v">${S.inv!=null?sgn(S.inv,0):'–'}</span><span class="w">HBAR vs start, cap ±${n(CAP)}</span></div></div>`};
+  }
+  const s=d.sent&&d.sent.t<=T?d.sent:null,take=d.action==='take',buy=d.dir>0,lim=buy?(LO()-1)*1e4:(UP()-1)*1e4,capOk=d.room>0;
+  const verdict=take?`<div class="verdict ${buy?'pos':'neg'}">${buy?'Buy HBAR':'Sell HBAR'}</div><div class="vsub">Trade #${d.no} of ${TAK.length}</div>`
+    :`<div class="verdict" style="color:var(--warn)">Held back</div><div class="vsub">Wanted to ${buy?'buy':'sell'}, but harb is already at its ${n(CAP)} HBAR cap.</div>`;
+  let res='';
+  if(take&&!s)res=`<div class="res"><div class="big mut">Sent to Hedera…</div></div>`;
+  if(s){const dh=(s.d_whbar_raw||0)/1e8,ok=s.status==='SUCCESS'&&dh,l=hsTx(s);
+    res=ok?`<div class="res pop"><div class="big"><span class="${buy?'pos':'neg'}">${buy?'Bought':'Sold'} ${n(Math.abs(dh))} HBAR</span> · <span class="pos">${s.fill_val_vs_fair>=0?'+':'−'}$${n(Math.abs(s.fill_val_vs_fair),2)} vs fair</span></div>
+      <div class="s"><b style="color:var(--ink)">${Math.round(s.t_ex_to_cons_ms)} ms</b> from Binance tick to final on Hedera · decided in ${d.decide_us||0} µs</div>${l?`<div class="s"><a href="${esc(l)}">View this trade on HashScan</a></div>`:''}</div>`
+     :`<div class="res pop"><div class="big" style="color:var(--warn)">Reverted on its price limit</div><div class="s">Another bot moved the pool first, so the swap stopped instead of filling at a worse price. Cost: ${n(s.fee_hbar,3)} HBAR gas.${l?` <a href="${esc(l)}">HashScan</a>`:''}</div></div>`;}
+  return {key:'d'+d.i+(s?'s':''),html:`<div class="ch"><span>Decision ${n(d.i+1)} of ${n(DEC.length)}</span><span>${fT(d.t)}</span></div>${verdict}
+    <div class="rows"><div class="row"><span class="k">Fair value</span><span class="v">${px(d.fair)}</span><span class="w">Binance ${px(d.R)}, adjusted ${sgn(d.prem_bp,1)} bp for the pool's usual offset</span></div>
+    <div class="row"><span class="k">Pool price</span><span class="v">${px(d.P_seen)}</span><span class="w">last SaucerSwap swap, ${n(d.seen_age_s,0)} s ago</span></div>
+    <div class="row"><span class="k">Gap</span><span class="v ${buy?'pos':'neg'}">${sgn(d.dev_bp,1)} bp</span><span class="w">past the ${sgn(lim,0)} bp line: pool too ${buy?'cheap':'expensive'}</span></div>
+    <div class="row"><span class="k">Inventory</span><span class="v" style="color:${capOk?'var(--buy)':'var(--warn)'}">${capOk?'OK':'At cap'}</span><span class="w">${sgn(d.inv,0)} HBAR vs start · ${capOk?`room to ${buy?'buy':'sell'} ${n(d.room)}`:'no room'}</span></div></div>${res}`};
+}
+function supFor(){const hb=S.hb,age=hb?T-hb.t:0,r=S.hbs.slice(-10),bad=(hb&&age>180)||(r.length>=10&&r.every(h=>h.R===r[0].R))||(hb&&hb.pool_age_s>900)||S.rs>=3||S.other>=2||(hb&&hb.stopped);
+  return [bad,bad?'Supervisor: a check failed, so the LLM picks a fix':'Supervisor: all checks normal, no model call needed'];}
+
+function draw(){
+  if(!S||!onReplay())return;
+  $('clk').textContent=fT(T);drawPrice();drawGap();drawStrip();
+  $('cnt').innerHTML=`<b>${n(S.dec)}</b> decisions · <b>${S.fills}</b> filled · <b>${n(S.blk)}</b> held back`;
+  const c=cardFor();if(c.key!==lastKey){$('dec').innerHTML=c.html;lastKey=c.key;const [bad,txt]=supFor();$('supc').className='supc'+(bad?' bad':'');$('supc').innerHTML='<i></i>'+txt;}
+}
+
+/* ---------- controls ---------- */
+const goScreen=k=>{if(V.mode==='single')return;V.screen=Math.max(1,Math.min(3,k));if(V.screen!==2)setPlay(false);apply();};
+for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>goScreen(+b.dataset.s);
+$('bPlay').onclick=()=>{if(T>=T1)seek(T0);stopAt=null;if(!playing)focus=null;setPlay(!playing);};
+$('bNext').onclick=()=>goTrade(1);$('tsel').onchange=e=>{const k=TAK[+e.target.value-1];if(k)playTrade(k);};$('bPrev').onclick=()=>goTrade(-1);
+$('cS').onclick=e=>{const rc=e.target.getBoundingClientRect(),x=(e.clientX-rc.left)/SCALE,w=e.target.offsetWidth;setPlay(false);focus=null;seek(T0+(x-L)/(w-L-R)*(T1-T0));};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  if(e.key==='t'||e.key==='T'){$('twk').classList.toggle('on');return;}
+  if(['1','2','3'].includes(e.key)){goScreen(+e.key);return;}
+  if(e.key==='PageDown'){goScreen(V.screen+1);return;}if(e.key==='PageUp'){goScreen(V.screen-1);return;}
+  if(onReplay()){if(e.code==='Space'){e.preventDefault();$('bPlay').click();}else if(e.key==='ArrowRight'){e.preventDefault();goTrade(1);}else if(e.key==='ArrowLeft'){e.preventDefault();goTrade(-1);}}
+  else if(e.key==='ArrowRight'||e.code==='Space'){e.preventDefault();goScreen(V.screen+1);}else if(e.key==='ArrowLeft'){e.preventDefault();goScreen(V.screen-1);}});
+$('twkB').onclick=()=>$('twk').classList.toggle('on');
+for(const b of document.querySelectorAll('#tMode button'))b.onclick=()=>{V.mode=b.dataset.v;apply();};
+for(const b of document.querySelectorAll('#tLook button'))b.onclick=()=>{V.look=b.dataset.v;apply();};
+$('tSpd').onchange=e=>{V.speed=+e.target.value;save();};$('tPot').onchange=e=>{V.pot=e.target.checked;save();};
+$('tFile').onchange=e=>{const f=e.target.files[0];if(!f)return;$('tNote').textContent='Reading '+f.name+'…';f.text().then(txt=>{
+  const s=bigToStr(txt.trim());let recs=[];if(s.startsWith('['))recs=JSON.parse(s);else for(const l of s.split('\n')){try{recs.push(JSON.parse(l));}catch(_){}}
+  setPlay(false);build(recs);$('tNote').textContent=`${f.name}: ${n(DEC.length)} decisions, ${TAK.length} trades`;}).catch(()=>{$('tNote').textContent="Couldn't read that file.";});};
+addEventListener('resize',fit);
+apply();fit();
+fetch('harb-2026-12-05.json').then(r=>{if(!r.ok)throw 0;return r.text();}).then(t=>{build(JSON.parse(bigToStr(t)));$('load').remove();})
+  .catch(()=>{$('load').textContent="Couldn't load the built-in log. Press T and load a harb.jsonl file.";setTimeout(()=>$('load').remove(),3000);});
+}
+</script>
+</body></html>
